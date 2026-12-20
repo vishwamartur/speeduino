@@ -91,6 +91,11 @@ struct sample_pair_t
 
     if (sampleAngle == MAX_SAMPLE_ANGLE && hasMinimum)
     {
+      if (adc < minimumAdc)
+      {
+        hasMinimum = false;
+        return false;
+      }
       pseudoMapAdc = calculateAdc(minimumAdc, adc, multiplier);
       hasMinimum = false;
       return true;

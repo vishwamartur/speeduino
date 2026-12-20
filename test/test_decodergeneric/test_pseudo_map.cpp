@@ -20,8 +20,12 @@ static void test_next_sample_angle_and_delay(void)
   TEST_ASSERT_EQUAL_UINT32(100U, delay);
 
   TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 460, 36000U));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_EQUAL_UINT32(4000U, delay);
+
+  TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, -10, 36000U));
   TEST_ASSERT_EQUAL_UINT16(0U, target);
-  TEST_ASSERT_EQUAL_UINT32(26000U, delay);
+  TEST_ASSERT_EQUAL_UINT32(1000U, delay);
 }
 
 static void test_next_sample_rejects_unknown_speed(void)
@@ -48,6 +52,9 @@ static void test_sample_pair_requires_tdc_before_140(void)
 
   TEST_ASSERT_FALSE(pair.add(140U, 500U, 3U, result));
   TEST_ASSERT_EQUAL_UINT16(77U, result);
+
+  TEST_ASSERT_FALSE(pair.add(0U, 600U, 3U, result));
+  TEST_ASSERT_FALSE(pair.add(140U, 500U, 3U, result));
 
   TEST_ASSERT_FALSE(pair.add(0U, 200U, 3U, result));
   TEST_ASSERT_TRUE(pair.add(140U, 400U, 3U, result));
