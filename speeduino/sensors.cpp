@@ -28,6 +28,7 @@ A full copy of the license may be found in the projects root directory
 #include "decoders.h"
 #include "src/pins/boardInputPin.h"
 #include "src/pins/pinMapping.h"
+#include "src/controllers/sensors/pseudo_map.h"
 
 static uint8_t statusSensors = 0;
 
@@ -39,6 +40,12 @@ static volatile uint32_t flexStartTime = 0UL;
 volatile uint32_t flexPulseWidth = 0U;
 
 static map_algorithm_t mapAlgorithmState;
+
+// Latest completed two-stroke pseudo-MAP ADC value. The hardware acquisition
+// layer publishes only complete TDC/140-degree pairs; the 1 kHz MAP poll then
+// consumes this stable value without applying the conventional MAP filters.
+static volatile uint16_t pseudoMapAdcValue = 0U;
+static volatile bool pseudoMapAdcEnabled = false;
 
 static uint16_t cltCalibration_bins[32];
 static uint8_t cltCalibration_values[32];
@@ -485,12 +492,40 @@ TESTABLE_INLINE_STATIC bool applyMapAlgorithm(const config2 &page2,
   return readingIsValid;
 }
 
+void publishPseudoMAPADC(uint16_t adcValue)
+{
+  if (adcValue > pseudo_map::ADC_MAX) { return; }
+  ATOMIC() {
+    pseudoMapAdcValue = adcValue;
+    pseudoMapAdcEnabled = true;
+  }
+}
+
+void disablePseudoMAPADC(void)
+{
+  ATOMIC() {
+    pseudoMapAdcEnabled = false;
+  }
+}
+
 static inline void readMAP(void)
 {
   // Read sensor(s). Saves filtered ADC readings. Does not set calibrated MAP and EMAP values.
   mapAlgorithmState.sensorReadings = readMapSensors(mapAlgorithmState.sensorReadings, configPage4, configPage6.useEMAP);
 
-  bool readingIsValid = applyMapAlgorithm(configPage2, currentStatus, mapAlgorithmState);
+  uint16_t pseudoAdc = 0U;
+  bool usePseudoMap = false;
+  ATOMIC() {
+    usePseudoMap = pseudoMapAdcEnabled;
+    pseudoAdc = pseudoMapAdcValue;
+  }
+  if (usePseudoMap)
+  {
+    // Pseudo-MAP is already a completed, scaled ADC value. Bypass the normal
+    // cycle/ignition averaging algorithms or the 1 kHz poll would distort it.
+    mapAlgorithmState.sensorReadings.mapADC = pseudoAdc;
+  }
+  bool readingIsValid = usePseudoMap || applyMapAlgorithm(configPage2, currentStatus, mapAlgorithmState);
 
   // Process sensor readings according to user chosen sampling algorithm
   if(readingIsValid) 
