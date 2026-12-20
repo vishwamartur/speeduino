@@ -262,3 +262,31 @@ alone is insufficient to select the ADC configuration.
 No ADC channel or DMA stream is reserved by this change. The exact STM32duino
 variant pin-to-channel table and the core's ADC implementation still need to
 be checked before an adapter can safely take ownership of ADC1 or DMA.
+
+
+### F407 MAP channel and STM32duino polling-path findings
+
+The repository's F407 pin maps identify concrete ADC-capable MAP candidates,
+but not one universal channel: the default F407 mapping uses PC0 (ADC123
+input), whereas the Levin mapping uses PA3 (ADC123 input). Both map to ADC1
+channels on STM32F407, but they are different channels (PC0/ADC channel 10;
+PA3/ADC channel 3). This confirms that the active board ID must be known before
+selecting the ADC channel. It does not establish that ADC1/DMA is otherwise
+available to the pseudo-MAP driver.
+
+The STM32duino core source snapshot reviewed during this investigation shows
+that `analogRead()` calls `adc_read_value()`; the F4 HAL implementation creates
+an ADC handle, configures the selected channel, starts conversion, waits with
+`HAL_ADC_PollForConversion()`, reads the result, then stops/deinitializes the
+ADC. This is a synchronous polling implementation, not a completion callback
+that can safely be invoked from the crank timer ISR. The repository pins the
+PlatformIO STM32 platform by a compatible-version range (`^19.5.0`), so the
+exact resolved core revision must still be matched before relying on any
+core-internal details or writing code against its HAL wrapper. The finding is
+sufficient to reject moving ordinary `analogRead()` into the timing ISR; it is
+not sufficient to claim a verified alternative ADC driver.
+
+The remaining adapter blockers are now specific: resolve the exact core
+revision used by the target build; constrain the supported board ID (or
+implement and validate a pin-to-channel lookup); then establish ADC1/DMA and
+interrupt ownership before adding an asynchronous conversion path.
