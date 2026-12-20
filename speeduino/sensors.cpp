@@ -510,21 +510,31 @@ void disablePseudoMAPADC(void)
 
 static inline void readMAP(void)
 {
-  // Read sensor(s). Saves filtered ADC readings. Does not set calibrated MAP and EMAP values.
-  mapAlgorithmState.sensorReadings = readMapSensors(mapAlgorithmState.sensorReadings, configPage4, configPage6.useEMAP);
-
   uint16_t pseudoAdc = 0U;
   bool usePseudoMap = false;
   ATOMIC() {
     usePseudoMap = pseudoMapAdcEnabled;
     pseudoAdc = pseudoMapAdcValue;
   }
+
   if (usePseudoMap)
   {
-    // Pseudo-MAP is already a completed, scaled ADC value. Bypass the normal
-    // cycle/ignition averaging algorithms or the 1 kHz poll would distort it.
+    // The pseudo-MAP value is derived from crank-angle-synchronous samples.
+    // Do not perform an extra asynchronous read of the physical MAP input.
+    // EMAP remains an independent physical sensor and is still sampled here.
     mapAlgorithmState.sensorReadings.mapADC = pseudoAdc;
+    mapAlgorithmState.sensorReadings.emapADC = configPage6.useEMAP
+      ? readFilteredMapADC(pinNumbers.pinEMAP, configPage4.ADCFILTER_MAP, mapAlgorithmState.sensorReadings.emapADC)
+      : UINT16_MAX;
   }
+  else
+  {
+    // Normal physical MAP/EMAP acquisition and configured filtering.
+    mapAlgorithmState.sensorReadings = readMapSensors(mapAlgorithmState.sensorReadings, configPage4, configPage6.useEMAP);
+  }
+
+  // Pseudo-MAP is already a completed, scaled ADC value. Bypass the normal
+  // cycle/ignition averaging algorithms or the 1 kHz poll would distort it.
   bool readingIsValid = usePseudoMap || applyMapAlgorithm(configPage2, currentStatus, mapAlgorithmState);
 
   // Process sensor readings according to user chosen sampling algorithm
@@ -660,6 +670,9 @@ static inline void readBaro(void)
 
 void initialiseMAPBaro(void) 
 {
+  // Reinitialisation must never retain a previously published pseudo-MAP value.
+  disablePseudoMAPADC();
+
   //Initialise MAP values to all 0's
   (void)memset(&mapAlgorithmState, 0, sizeof(mapAlgorithmState));
   
