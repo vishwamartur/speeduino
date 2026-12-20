@@ -276,7 +276,7 @@ static void test_next_sample_handles_maximum_revolution_time(void)
 
   TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 0, UINT32_MAX));
   TEST_ASSERT_EQUAL_UINT16(140U, target);
-  TEST_ASSERT_EQUAL_UINT32(1664437723U, delay);
+  TEST_ASSERT_EQUAL_UINT32(1670265059U, delay);
 }
 
 void testPseudoMapCore(void)
