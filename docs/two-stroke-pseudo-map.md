@@ -74,6 +74,36 @@ A timer adapter needs an explicit board/MCU capability decision and compile
 coverage for every supported target. The present branch does not yet contain
 such an adapter.
 
+## Narrow STM32F4 timer candidate (not yet implemented)
+
+The repository has two STM32F4 build targets whose MCU families are covered
+by ST reference manual RM0090: `black_F407VE` (STM32F407) and
+`FCR_Micro_F4` (STM32F429). RM0090 documents TIM6 as a 16-bit basic
+up-counter with a programmable prescaler and update interrupt/DMA generation.
+It is separate from TIM7 and does not require an output-compare channel.
+The official board source currently instantiates TIM1 through TIM5 and
+TIM11/TIM7 for existing engine functions; it does not instantiate a TIM6
+object. A repository source search also found no explicit TIM6 or DAC use.
+
+This makes TIM6 a plausible *candidate* for a board-specific one-shot timer
+on those F407/F429 targets, not a generally available timer and not proof that
+the implementation is safe. The ST reference manual notes that TIM6 is
+internally connected to the DAC trigger path, so any board-level DAC use must
+be excluded before claiming it. TIM6 is not available on every STM32 MCU used
+by Speeduino; in particular, this candidate must not be enabled for the
+F401/F411 or F103 targets based only on the shared STM32duino core.
+
+TIM6 is a 16-bit timer. A microsecond time base therefore cannot represent
+every low-RPM wait in one interval. An adapter would need a tested long-delay
+strategy (for example, coarse prescaling or bounded chained intervals) while
+preserving the final crank-angle deadline. The interrupt must only initiate a
+validated ADC acquisition or latch an already-running conversion; it must not
+perform a blocking `analogRead()` without a separate latency/ISR-safety proof.
+
+Primary hardware reference: ST RM0090, sections 20.1–20.2, “Basic timers
+(TIM6 and TIM7)”:
+https://www.st.com/resource/en/reference_manual/DM00031020.pdf
+
 ## Configuration and compatibility
 
 The existing two-bit MAP sampling field already uses all four encodings, and
