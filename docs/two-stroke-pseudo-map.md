@@ -109,6 +109,56 @@ Primary hardware reference: ST RM0090, sections 20.1–20.2, “Basic timers
 (TIM6 and TIM7)”:
 https://www.st.com/resource/en/reference_manual/DM00031020.pdf
 
+## STM32F407 ADC acquisition assessment
+
+The current Speeduino ADC path is not suitable for direct use from a crank-angle
+timer ISR:
+
+- On STM32, `initialiseADC()` only selects a 10-bit result resolution. It does
+  not configure a free-running MAP conversion or a DMA/interrupt completion path.
+- The normal MAP reader calls `readMAPSensor()`, which falls through to
+  `readAnalogPin()` unless the AVR-only `ANALOG_ISR` path is compiled. That
+  helper performs two consecutive `analogRead()` calls.
+- The existing `ANALOG_ISR` implementation is AVR-specific: it uses
+  `ADC_vect`, AVR ADC registers, and an AVR channel scan. It cannot be reused
+  on STM32F407.
+- The board source uses the STM32duino core and the firmware does not currently
+  own a dedicated ADC1 conversion/DMA pipeline for MAP.
+
+Therefore the timer interrupt must not call `readMAPSensor()` or
+`analogRead()`. A valid implementation needs a separately configured,
+board-specific ADC conversion path with explicit ownership of ADC instance,
+channel, sample time, resolution, and any DMA/IRQ resources. It must also
+preserve normal MAP, EMAP, TPS, and other analog sensor conversions. The
+conversion-complete handler should only capture the result and set a
+publication flag; MAP history and calibration updates belong in the main-loop
+context.
+
+### Proposed F407 adapter sequence (design only)
+
+1. Confirm the selected MAP pin maps to an ADC1 channel on the exact
+   BlackF407VE board variant and that no other firmware feature or core
+   service owns the proposed ADC/DMA resources.
+2. Configure one-shot ADC conversion outside the timer ISR, or keep ADC
+   converting continuously and latch a timestamped sample at the crank event.
+   The latter must quantify sample age and phase error; it is not equivalent
+   to starting a conversion at the event.
+3. Use TIM6 update interrupts only to advance the bounded delay and signal the
+   acquisition request. Do not access MAP globals or run calibration/history
+   processing in that interrupt.
+4. Capture the ADC result through a completion callback/IRQ and transfer it
+   to the main loop using a reviewed atomic handoff.
+5. On sync loss, decoder rebuild, or cancellation, disable the pending TIM6
+   event and invalidate any in-flight ADC result before accepting another pair.
+6. Integrate the completed pseudo-MAP value at the same point as the normal
+   MAP ADC reading, with explicit precedence so the 1 kHz polling path cannot
+   overwrite a valid pseudo-MAP sample.
+
+No hardware adapter is enabled by this branch yet. In particular, the precise
+STM32duino ADC API and callback ownership must be checked against the pinned
+STM32 core version before writing HAL calls. This avoids introducing an ADC
+resource conflict or relying on an unverified ISR-safe `analogRead()`.
+
 ## Configuration and compatibility
 
 The existing two-bit MAP sampling field already uses all four encodings, and
