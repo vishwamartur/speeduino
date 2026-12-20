@@ -235,6 +235,8 @@ BEGIN_LTO_ALWAYS_INLINE(void) loop(void)
       currentStatus.runSecs = 0; //Reset the counter for number of seconds running.
       currentStatus.startRevolutions = 0;
       resetMAPcycleAndEvent();
+      // Discard any pseudo-MAP publication when the decoder reports a stopped engine.
+      disablePseudoMAPADC();
       currentStatus.rpmDOT = 0;
       resetCorrections(); //Not initialiseCorrections(): that also seeds battery10, discarding the battery reading
       ignitionCount = 0;
