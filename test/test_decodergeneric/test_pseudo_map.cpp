@@ -43,6 +43,7 @@ static void test_adc_multiplier_and_saturation(void)
   TEST_ASSERT_EQUAL_UINT16(1023U, pseudo_map::calculateAdc(100U, 600U, 3U));
   TEST_ASSERT_EQUAL_UINT16(0U, pseudo_map::calculateAdc(600U, 100U, 3U));
   TEST_ASSERT_EQUAL_UINT16(0U, pseudo_map::calculateAdc(1024U, 1024U, 3U));
+  TEST_ASSERT_EQUAL_UINT16(0U, pseudo_map::calculateAdc(100U, 200U, 0U));
 }
 
 static void test_sample_pair_requires_tdc_before_140(void)
@@ -64,6 +65,22 @@ static void test_sample_pair_requires_tdc_before_140(void)
   TEST_ASSERT_FALSE(pair.add(140U, 500U, 3U, result));
 }
 
+static void test_interrupted_pair_is_discarded(void)
+{
+  pseudo_map::sample_pair_t pair;
+  uint16_t result = 42U;
+
+  TEST_ASSERT_FALSE(pair.add(0U, 100U, 3U, result));
+  TEST_ASSERT_FALSE(pair.add(90U, 200U, 3U, result));
+  TEST_ASSERT_FALSE(pair.add(140U, 300U, 3U, result));
+  TEST_ASSERT_EQUAL_UINT16(42U, result);
+
+  TEST_ASSERT_FALSE(pair.add(0U, 100U, 3U, result));
+  TEST_ASSERT_FALSE(pair.add(140U, 1024U, 3U, result));
+  TEST_ASSERT_FALSE(pair.add(140U, 300U, 3U, result));
+  TEST_ASSERT_EQUAL_UINT16(42U, result);
+}
+
 static void test_new_tdc_restarts_incomplete_pair(void)
 {
   pseudo_map::sample_pair_t pair;
@@ -83,5 +100,6 @@ void testPseudoMapCore(void)
     RUN_TEST_P(test_adc_multiplier_and_saturation);
     RUN_TEST_P(test_sample_pair_requires_tdc_before_140);
     RUN_TEST_P(test_new_tdc_restarts_incomplete_pair);
+    RUN_TEST_P(test_interrupted_pair_is_discarded);
   }
 }
