@@ -327,3 +327,14 @@ version. The manifest mapping above identifies the framework package expected
 for platform 19.5.0; a reproducible build should record the actually resolved
 PlatformIO platform and framework package versions (for example, via
 `pio pkg list`) before relying on the dependency mapping.
+
+
+### F407 ADC2 DMA routing and interrupt alternative
+
+ST reference manual RM0090, DMA2 request mapping table (Table 44), maps ADC2 requests to DMA2 Stream 2 / Channel 1 or DMA2 Stream 3 / Channel 1 on the STM32F407. The two stream choices are alternatives for the same ADC2 request; only one is selected for a given driver. Stream 2 is the lower-numbered option, but that alone is not enough to reserve it: the full board firmware and any optional libraries must be checked for DMA2 Stream 2 ownership. The repository currently has no direct DMA2_Stream, HAL_DMA, or DMA_HandleTypeDef references in its STM32 board layer; the CAN driver has its own CAN IRQ handlers but no DMA usage. This is a source scan, not proof that every external library or future build option leaves the stream free.
+
+DMA is not necessarily required for the two isolated MAP conversions. The STM32F4 HAL 2.12.0 ADC driver supports HAL_ADC_Start_IT() and HAL_ADC_IRQHandler(), with conversion completion delivered through HAL_ADC_ConvCpltCallback(). An ADC2 end-of-conversion interrupt could capture one result into a small mailbox and avoid DMA stream allocation. However, the F407 uses a shared ADC interrupt vector for ADC1/2/3, so the project must own and correctly dispatch that vector without replacing an existing handler or breaking another ADC client. The callback must remain bounded and must not call the normal synchronous analogRead() path.
+
+Current implementation decision: prefer investigating one-shot ADC2 interrupt acquisition before adding DMA. It is the smaller resource footprint for two samples per engine cycle. Still not ready to implement: confirm shared ADC IRQ ownership in the linked STM32 core/startup and firmware build, confirm the HAL/MSP initialization behavior for ADC2 and the selected MAP GPIO, and prove that ADC2 does not get reset/deinitialized by the core's ADC1 analog-read MSP path. If any of those checks fail, do not enable the adapter by default.
+
+Reference: ST RM0090, DMA2 request mapping Table 44 (ADC2: Stream 2 or Stream 3, Channel 1), and STM32duino Arduino Core 2.12.0 STM32F4 HAL ADC driver (HAL_ADC_Start_IT, HAL_ADC_IRQHandler, HAL_ADC_ConvCpltCallback).
