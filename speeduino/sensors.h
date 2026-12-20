@@ -85,6 +85,11 @@ void readPolledSensors(byte loopTimer);
 void initialiseMAPBaro(void);
 void resetMAPcycleAndEvent(void);
 
+/** Publish a completed 10-bit two-stroke pseudo-MAP sample pair result. */
+void publishPseudoMAPADC(uint16_t adcValue);
+/** Return MAP processing to the physical MAP sensor. */
+void disablePseudoMAPADC(void);
+
 uint8_t getAnalogKnock(void);
 
 /** @brief Get the MAP change between the last 2 readings */
