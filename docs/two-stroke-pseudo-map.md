@@ -290,3 +290,40 @@ The remaining adapter blockers are now specific: resolve the exact core
 revision used by the target build; constrain the supported board ID (or
 implement and validate a pin-to-channel lookup); then establish ADC1/DMA and
 interrupt ownership before adding an asynchronous conversion path.
+
+
+### Exact PlatformIO STM32 framework dependency
+
+The `platformio.ini` constraint `platformio/ststm32@^19.5.0` resolves its
+framework package through the ST STM32 platform manifest. The manifest at the
+19.5.0 tag specifies `framework-arduinoststm32` version
+`~4.21200.0`, which is the PlatformIO package for STM32duino Arduino Core
+2.12.0. This is more precise than the previously reviewed current-main source
+snapshot; implementation decisions for this target should be checked against
+the 2.12.0 source tree.
+
+In the 2.12.0 source tree, the F4 `adc_read_value()` implementation is in
+`libraries/SrcWrapper/src/stm32/analog.cpp`. It selects ADC1 for ordinary
+external pins on this family, constructs a local ADC handle, initializes and
+configures it, calls `HAL_ADC_Start()`, blocks in
+`HAL_ADC_PollForConversion()`, reads the value, stops the ADC, and deinitializes
+it. Therefore an asynchronous MAP implementation that shares ADC1 with
+ordinary `analogRead()` calls would have conflicting peripheral lifecycle and
+configuration ownership. It must not be added as an independent ADC1 handle
+without coordinating all analog reads.
+
+A dedicated ADC2 path is a potential isolation design worth investigating:
+F407 MAP-capable pins PC0 and PA3 support ADC1/ADC2/ADC3, while the normal
+Arduino core path uses ADC1. A dedicated ADC2 conversion engine could avoid
+reconfiguring ADC1, but this is only a candidate—not an implementation claim.
+Before adopting it, verify the exact F407 ADC2 DMA request/stream/channel,
+NVIC ownership, HAL callback linkage, board pin's ADC2 capability in the
+resolved variant, and whether any existing firmware module uses ADC2/DMA2.
+The engine must be restricted to a supported F407 board mapping and must
+release/reset cleanly on decoder sync loss and board reinitialization.
+
+The platform constraint uses a compatible range rather than an exact platform
+version. The manifest mapping above identifies the framework package expected
+for platform 19.5.0; a reproducible build should record the actually resolved
+PlatformIO platform and framework package versions (for example, via
+`pio pkg list`) before relying on the dependency mapping.
