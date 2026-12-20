@@ -11,9 +11,18 @@ static void test_next_sample_angle_and_delay(void)
   TEST_ASSERT_EQUAL_UINT16(140U, target);
   TEST_ASSERT_EQUAL_UINT32(14000U, delay);
 
+  TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 140, 36000U));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
+  TEST_ASSERT_EQUAL_UINT32(22000U, delay);
+
   TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 200, 36000U));
   TEST_ASSERT_EQUAL_UINT16(0U, target);
   TEST_ASSERT_EQUAL_UINT32(16000U, delay);
+
+  // Two-stroke crank angle sources may report either 360- or 720-degree ranges.
+  TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 720, 36000U));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_EQUAL_UINT32(14000U, delay);
 
   TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 359, 36000U));
   TEST_ASSERT_EQUAL_UINT16(0U, target);
