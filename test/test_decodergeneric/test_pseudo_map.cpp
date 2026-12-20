@@ -90,6 +90,11 @@ static void test_scheduler_state_and_reset(void)
   TEST_ASSERT_TRUE(scheduler.next(target, delay, 0, 36000U, 0));
   TEST_ASSERT_EQUAL_UINT16(0U, target);
   TEST_ASSERT_EQUAL_UINT32(0U, delay);
+  // A second timer event cannot be armed while the ADC sample is pending.
+  TEST_ASSERT_FALSE(scheduler.next(target, delay, 0, 36000U, 0));
+  TEST_ASSERT_FALSE(scheduler.markSampled(140U));
+  TEST_ASSERT_TRUE(scheduler.next(target, delay, 0, 36000U, 0));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
   TEST_ASSERT_TRUE(scheduler.markSampled(target));
 
   TEST_ASSERT_TRUE(scheduler.next(target, delay, 0, 36000U, 0));
