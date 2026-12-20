@@ -269,6 +269,38 @@ static void test_sample_pair_rejects_negative_delta_and_recovers(void)
   TEST_ASSERT_EQUAL_UINT16(0U, result);
 }
 
+static void test_narrow_timer_delay_chunking(void)
+{
+  uint32_t interval = 111U;
+  uint32_t remaining = 222U;
+
+  TEST_ASSERT_TRUE(pseudo_map::nextTimerInterval(150000U, 65535U, interval, remaining));
+  TEST_ASSERT_EQUAL_UINT32(65535U, interval);
+  TEST_ASSERT_EQUAL_UINT32(84465U, remaining);
+
+  TEST_ASSERT_TRUE(pseudo_map::nextTimerInterval(84465U, 65535U, interval, remaining));
+  TEST_ASSERT_EQUAL_UINT32(65535U, interval);
+  TEST_ASSERT_EQUAL_UINT32(18930U, remaining);
+
+  TEST_ASSERT_TRUE(pseudo_map::nextTimerInterval(18930U, 65535U, interval, remaining));
+  TEST_ASSERT_EQUAL_UINT32(18930U, interval);
+  TEST_ASSERT_EQUAL_UINT32(0U, remaining);
+
+  TEST_ASSERT_TRUE(pseudo_map::nextTimerInterval(UINT32_MAX, 1U, interval, remaining));
+  TEST_ASSERT_EQUAL_UINT32(1U, interval);
+  TEST_ASSERT_EQUAL_UINT32(UINT32_MAX - 1U, remaining);
+
+  // Invalid requests leave output arguments unchanged.
+  interval = 111U;
+  remaining = 222U;
+  TEST_ASSERT_FALSE(pseudo_map::nextTimerInterval(0U, 65535U, interval, remaining));
+  TEST_ASSERT_EQUAL_UINT32(111U, interval);
+  TEST_ASSERT_EQUAL_UINT32(222U, remaining);
+  TEST_ASSERT_FALSE(pseudo_map::nextTimerInterval(10U, 0U, interval, remaining));
+  TEST_ASSERT_EQUAL_UINT32(111U, interval);
+  TEST_ASSERT_EQUAL_UINT32(222U, remaining);
+}
+
 static void test_next_sample_handles_maximum_revolution_time(void)
 {
   uint16_t target = UINT16_MAX;
@@ -293,6 +325,7 @@ void testPseudoMapCore(void)
     RUN_TEST_P(test_new_tdc_restarts_incomplete_pair);
     RUN_TEST_P(test_sample_pair_rejects_negative_delta_and_recovers);
     RUN_TEST_P(test_next_sample_handles_maximum_revolution_time);
+    RUN_TEST_P(test_narrow_timer_delay_chunking);
     RUN_TEST_P(test_interrupted_pair_is_discarded);
   }
 }
