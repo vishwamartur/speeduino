@@ -101,6 +101,9 @@ struct sample_pair_t
       return true;
     }
 
+    // Any unexpected sample means the expected TDC-to-140-degree sequence
+    // was interrupted. Do not combine readings from different revolutions.
+    reset();
     return false;
   }
 };
