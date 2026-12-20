@@ -192,7 +192,6 @@ struct sample_pair_t
     return false;
   }
 };
-;
 
 /**
  * Hardware-independent pseudo-MAP acquisition state. Keeps event scheduling
@@ -214,6 +213,15 @@ struct acquisition_t
             int16_t crankAngle, uint32_t revolutionTimeUs,
             int16_t triggerAngle)
   {
+    // A zero revolution time means the decoder no longer has a usable speed
+    // estimate. Discard both the pending event and any half-completed pair so
+    // samples from before and after a sync/speed interruption cannot be mixed.
+    if (revolutionTimeUs == 0U)
+    {
+      reset();
+      return false;
+    }
+
     return scheduler.next(targetAngle, delayUs, crankAngle,
                           revolutionTimeUs, triggerAngle);
   }
