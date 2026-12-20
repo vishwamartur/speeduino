@@ -255,6 +255,30 @@ static void test_new_tdc_restarts_incomplete_pair(void)
   TEST_ASSERT_EQUAL_UINT16(600U, result);
 }
 
+static void test_sample_pair_rejects_negative_delta_and_recovers(void)
+{
+  pseudo_map::sample_pair_t pair;
+  uint16_t result = 321U;
+
+  TEST_ASSERT_FALSE(pair.add(0U, 500U, 3U, result));
+  TEST_ASSERT_FALSE(pair.add(140U, 499U, 3U, result));
+  TEST_ASSERT_EQUAL_UINT16(321U, result);
+
+  TEST_ASSERT_FALSE(pair.add(0U, 200U, 3U, result));
+  TEST_ASSERT_TRUE(pair.add(140U, 200U, 3U, result));
+  TEST_ASSERT_EQUAL_UINT16(0U, result);
+}
+
+static void test_next_sample_handles_maximum_revolution_time(void)
+{
+  uint16_t target = UINT16_MAX;
+  uint32_t delay = 0U;
+
+  TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 0, UINT32_MAX));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_EQUAL_UINT32(1664437723U, delay);
+}
+
 void testPseudoMapCore(void)
 {
   SET_UNITY_FILENAME() {
@@ -267,6 +291,8 @@ void testPseudoMapCore(void)
     RUN_TEST_P(test_adc_multiplier_and_saturation);
     RUN_TEST_P(test_sample_pair_requires_tdc_before_140);
     RUN_TEST_P(test_new_tdc_restarts_incomplete_pair);
+    RUN_TEST_P(test_sample_pair_rejects_negative_delta_and_recovers);
+    RUN_TEST_P(test_next_sample_handles_maximum_revolution_time);
     RUN_TEST_P(test_interrupted_pair_is_discarded);
   }
 }
