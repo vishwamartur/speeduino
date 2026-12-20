@@ -50,6 +50,37 @@ static void test_next_sample_angle_and_delay(void)
   TEST_ASSERT_EQUAL_UINT32(14000U, delay);
 }
 
+static void test_exact_angle_sampling_events(void)
+{
+  uint16_t target = 999U;
+  uint32_t delay = 999U;
+
+  // At TDC, take the minimum sample immediately when it has not been taken.
+  TEST_ASSERT_TRUE(pseudo_map::nextSampleEvent(target, delay, 0, 36000U, 0, UINT16_MAX));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
+  TEST_ASSERT_EQUAL_UINT32(0U, delay);
+
+  // Once TDC was sampled, do not schedule it repeatedly at the same angle.
+  TEST_ASSERT_TRUE(pseudo_map::nextSampleEvent(target, delay, 0, 36000U, 0, 0U));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_EQUAL_UINT32(14000U, delay);
+
+  // The 140-degree maximum sample is also immediate when reached exactly.
+  TEST_ASSERT_TRUE(pseudo_map::nextSampleEvent(target, delay, 140, 36000U, 0, 0U));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_EQUAL_UINT32(0U, delay);
+
+  // After sampling 140 degrees, the next event is the following TDC.
+  TEST_ASSERT_TRUE(pseudo_map::nextSampleEvent(target, delay, 140, 36000U, 0, 140U));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
+  TEST_ASSERT_EQUAL_UINT32(22000U, delay);
+
+  // Exact-angle detection is relative to the configured trigger offset.
+  TEST_ASSERT_TRUE(pseudo_map::nextSampleEvent(target, delay, 230, 36000U, 90, 0U));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_EQUAL_UINT32(0U, delay);
+}
+
 static void test_next_sample_rejects_unknown_speed(void)
 {
   uint16_t target = 123U;
@@ -119,6 +150,7 @@ void testPseudoMapCore(void)
   SET_UNITY_FILENAME() {
     RUN_TEST_P(test_next_sample_angle_and_delay);
     RUN_TEST_P(test_next_sample_rejects_unknown_speed);
+    RUN_TEST_P(test_exact_angle_sampling_events);
     RUN_TEST_P(test_adc_multiplier_and_saturation);
     RUN_TEST_P(test_sample_pair_requires_tdc_before_140);
     RUN_TEST_P(test_new_tdc_restarts_incomplete_pair);
