@@ -78,10 +78,26 @@ such an adapter.
 
 The existing two-bit MAP sampling field already uses all four encodings, and
 the packed configuration page layout must continue matching the TunerStudio
-INI and EEPROM representation. Do not repurpose a bitfield or reserved byte
-without verifying the page layout, INI offsets, defaults, and migration
-behavior. The multiplier and enable control still need a reviewed,
-backward-compatible configuration design.
+INI and EEPROM representation. In `config2`, the engine-cycle selector
+(`strokes`) shares its packed byte with `mapSample`, injector type, and
+cylinder count. The fuel algorithm selector is in a separate packed byte.
+Neither byte has an unused bit that can safely be claimed without changing
+the documented configuration format.
+
+The current `config2` layout also contains the existing MAP calibration
+bounds (`mapMin` and `mapMax`), which must remain the calibration applied to
+the virtual ADC value. They are not suitable storage for the multiplier:
+changing their meaning would break ordinary MAP calibration and existing
+tunes.
+
+Do not repurpose a bitfield or reserved byte without verifying the complete
+page layout, INI offsets, defaults, and migration behavior. A dedicated
+setting needs a coordinated addition to the configuration struct, TunerStudio
+INI, page-size/serialization handling, defaults, and tests. The multiplier
+and enable control still need a reviewed, backward-compatible configuration
+design. In particular, decide whether two-stroke mode itself enables the
+feature or whether a separate opt-in flag is required; silently replacing the
+physical MAP signal on every existing two-stroke tune would be unsafe.
 
 ## Validation still required
 
