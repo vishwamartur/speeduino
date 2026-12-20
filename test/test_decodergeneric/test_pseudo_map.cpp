@@ -136,8 +136,8 @@ static void test_acquisition_keeps_scheduler_and_pair_in_sync(void)
   TEST_ASSERT_FALSE(acquisition.addSample(0U, 200U, 3U, pseudoMapAdc));
   TEST_ASSERT_TRUE(acquisition.next(target, delay, 0, 36000U, 0));
   TEST_ASSERT_EQUAL_UINT16(140U, target);
-  TEST_ASSERT_FALSE(acquisition.addSample(140U, 400U, 3U, pseudoMapAdc));
-  TEST_ASSERT_EQUAL_UINT16(77U, pseudoMapAdc);
+  TEST_ASSERT_TRUE(acquisition.addSample(140U, 400U, 3U, pseudoMapAdc));
+  TEST_ASSERT_EQUAL_UINT16(600U, pseudoMapAdc);
 
   // After the maximum sample, the next TDC begins the next pressure cycle.
   TEST_ASSERT_TRUE(acquisition.next(target, delay, 140, 36000U, 0));
