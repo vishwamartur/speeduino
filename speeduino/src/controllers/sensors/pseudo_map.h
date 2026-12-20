@@ -52,6 +52,35 @@ static inline bool nextSample(uint16_t &targetAngle, uint32_t &delayUs,
   return true;
 }
 
+/**
+ * Select the next sampling event, including an immediate event when the
+ * decoder reports that the crank is exactly at a sample angle. Pass the
+ * previously sampled angle (or UINT16_MAX when none has been sampled in the
+ * current scheduling cycle) to prevent repeatedly scheduling the same event.
+ *
+ * The caller must record the returned target as sampled before requesting
+ * another event at the same crank angle.
+ */
+static inline bool nextSampleEvent(uint16_t &targetAngle, uint32_t &delayUs,
+                                   int16_t crankAngle, uint32_t revolutionTimeUs,
+                                   int16_t triggerAngle, uint16_t lastSampleAngle)
+{
+  if (revolutionTimeUs == 0U) { return false; }
+
+  int32_t normalized = ((int32_t)crankAngle - (int32_t)triggerAngle) % 360L;
+  if (normalized < 0) { normalized += 360L; }
+
+  if ((normalized == MIN_SAMPLE_ANGLE || normalized == MAX_SAMPLE_ANGLE)
+      && lastSampleAngle != (uint16_t)normalized)
+  {
+    targetAngle = (uint16_t)normalized;
+    delayUs = 0U;
+    return true;
+  }
+
+  return nextSample(targetAngle, delayUs, crankAngle, revolutionTimeUs, triggerAngle);
+}
+
 /** Apply the issue's multiplier to a raw 10-bit ADC delta, saturating at ADC_MAX. */
 static inline uint16_t calculateAdc(uint16_t minimumAdc, uint16_t maximumAdc,
                                     uint16_t multiplier)
