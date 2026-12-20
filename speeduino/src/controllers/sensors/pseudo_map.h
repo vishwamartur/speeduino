@@ -90,28 +90,46 @@ static inline bool nextSampleEvent(uint16_t &targetAngle, uint32_t &delayUs,
 struct scheduler_t
 {
   uint16_t lastSampleAngle = UINT16_MAX;
+  uint16_t pendingSampleAngle = UINT16_MAX;
+  bool hasPendingSample = false;
 
   void reset()
   {
     lastSampleAngle = UINT16_MAX;
+    pendingSampleAngle = UINT16_MAX;
+    hasPendingSample = false;
   }
 
   bool next(uint16_t &targetAngle, uint32_t &delayUs,
             int16_t crankAngle, uint32_t revolutionTimeUs,
             int16_t triggerAngle)
   {
-    return nextSampleEvent(targetAngle, delayUs, crankAngle,
-                           revolutionTimeUs, triggerAngle, lastSampleAngle);
+    // Do not arm a second event until the outstanding ADC sample is completed.
+    if (hasPendingSample) { return false; }
+
+    if (!nextSampleEvent(targetAngle, delayUs, crankAngle,
+                         revolutionTimeUs, triggerAngle, lastSampleAngle))
+    {
+      return false;
+    }
+
+    pendingSampleAngle = targetAngle;
+    hasPendingSample = true;
+    return true;
   }
 
   bool markSampled(uint16_t sampleAngle)
   {
-    if (sampleAngle != MIN_SAMPLE_ANGLE && sampleAngle != MAX_SAMPLE_ANGLE)
+    // Only accept the sample that was actually scheduled.
+    if (!hasPendingSample || sampleAngle != pendingSampleAngle)
     {
       reset();
       return false;
     }
+
     lastSampleAngle = sampleAngle;
+    pendingSampleAngle = UINT16_MAX;
+    hasPendingSample = false;
     return true;
   }
 };
