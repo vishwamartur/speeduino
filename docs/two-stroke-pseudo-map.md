@@ -99,6 +99,49 @@ design. In particular, decide whether two-stroke mode itself enables the
 feature or whether a separate opt-in flag is required; silently replacing the
 physical MAP signal on every existing two-stroke tune would be unsafe.
 
+## Current STM32 integration assessment
+
+A source review of the official STM32 board implementation confirms that a
+portable free-running timer cannot be assumed:
+
+- TIM1 is assigned to fan, boost, VVT, and idle scheduling.
+- TIM2 is assigned to ignition scheduling.
+- TIM3 is assigned to injection scheduling.
+- TIM4 is assigned to additional ignition scheduling on the F4 layout and
+  the 1 ms interval on the F1 layout.
+- TIM5 is assigned to additional injection channels on supported F4 boards.
+- TIM11 (or TIM7 on some variants) is assigned to the 1 ms interval.
+- The Bluepill F103 configuration exposes only the four timers listed for F1.
+
+Consequently, reserving one of these timers globally would collide with
+existing engine-control functions on supported configurations. A board- and
+MCU-specific timer capability/ownership design is required before adding a
+one-shot crank-angle scheduler. The F103 Bluepill cannot be treated as having
+an extra timer.
+
+The current ADC abstraction also does not provide a portable, guaranteed
+non-blocking MAP conversion primitive for an arbitrary crank-angle callback.
+The AVR `ANALOG_ISR` path is a free-running channel scan; it is not a
+crank-triggered conversion interface. The ordinary MAP read path may call
+`analogRead()`, which must not be moved into a high-priority timer ISR without
+verifying the STM32 core's ADC behavior, conversion latency, interrupt safety,
+and interaction with other analog channels.
+
+The existing MAP path runs from the polled sensor loop. Once a completed
+pseudo-MAP ADC value is available, it can be calibrated through the existing
+`mapADCToMAP()` / `setMAPValuesFromReadings()` path, but integration must
+avoid having the ordinary polling read overwrite that value or feeding the
+pseudo-MAP value through unrelated cycle/ignition sampling algorithms.
+
+### Integration gate
+
+Do not enable pseudo-MAP on all STM32 boards merely because they use the
+STM32duino core. Before implementing the hardware adapter, select and verify
+a specific supported board/MCU and document its timer allocation, trigger
+interrupt latency, ADC conversion mechanism, and safe handoff from ISR to the
+main loop. Keep the feature disabled on unsupported targets. No generic
+hardware adapter is claimed by the current hardware-independent core.
+
 ## Validation still required
 
 - Unit tests for the hardware-independent state machine.
