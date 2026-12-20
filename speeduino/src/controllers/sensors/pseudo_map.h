@@ -1,0 +1,102 @@
+#pragma once
+
+#include <stdint.h>
+
+/**
+ * @file pseudo_map.h
+ * @brief Deterministic two-stroke pseudo-MAP sampling calculations.
+ *
+ * This header deliberately contains no hardware timer or ADC calls. It provides
+ * the angle/delay and sample-pair logic used by a board-specific scheduler.
+ */
+namespace pseudo_map
+{
+static constexpr uint16_t MIN_SAMPLE_ANGLE = 0U;
+static constexpr uint16_t MAX_SAMPLE_ANGLE = 140U;
+static constexpr uint16_t ADC_MAX = 1023U;
+
+/**
+ * Select the next sample angle strictly ahead of the current crank angle and
+ * calculate its delay using the measured time for one 360-degree revolution.
+ * crankAngle may include a sequential 360-degree offset or be negative.
+ * Returns false when the revolution time is unknown.
+ */
+static inline bool nextSample(uint16_t &targetAngle, uint32_t &delayUs,
+                              int16_t crankAngle, uint32_t revolutionTimeUs)
+{
+  if (revolutionTimeUs == 0U) { return false; }
+
+  int16_t normalized = crankAngle % 360;
+  if (normalized < 0) { normalized += 360; }
+
+  uint16_t deltaAngle;
+  if (normalized < MAX_SAMPLE_ANGLE)
+  {
+    targetAngle = MAX_SAMPLE_ANGLE;
+    deltaAngle = MAX_SAMPLE_ANGLE - (uint16_t)normalized;
+  }
+  else
+  {
+    targetAngle = MIN_SAMPLE_ANGLE;
+    deltaAngle = 360U - (uint16_t)normalized;
+  }
+
+  // Use 64-bit intermediate arithmetic to avoid overflow at low engine speeds.
+  uint64_t delay = ((uint64_t)revolutionTimeUs * deltaAngle + 180U) / 360U;
+  if (delay == 0U) { delay = 1U; }
+  if (delay > UINT32_MAX) { return false; }
+  delayUs = (uint32_t)delay;
+  return true;
+}
+
+/** Apply the issue's multiplier to a raw 10-bit ADC delta, saturating at ADC_MAX. */
+static inline uint16_t calculateAdc(uint16_t minimumAdc, uint16_t maximumAdc,
+                                    uint16_t multiplier)
+{
+  if (minimumAdc > ADC_MAX || maximumAdc > ADC_MAX || maximumAdc < minimumAdc)
+  {
+    return 0U;
+  }
+  uint32_t value = (uint32_t)(maximumAdc - minimumAdc) * multiplier;
+  return (value > ADC_MAX) ? ADC_MAX : (uint16_t)value;
+}
+
+/**
+ * Collect one TDC/140-degree sample pair. A TDC sample starts a fresh pair;
+ * a 140-degree sample completes it. An incomplete or out-of-range pair is
+ * never published.
+ */
+struct sample_pair_t
+{
+  uint16_t minimumAdc = 0U;
+  bool hasMinimum = false;
+
+  void reset()
+  {
+    minimumAdc = 0U;
+    hasMinimum = false;
+  }
+
+  bool add(uint16_t sampleAngle, uint16_t adc, uint16_t multiplier,
+           uint16_t &pseudoMapAdc)
+  {
+    if (adc > ADC_MAX) { reset(); return false; }
+
+    if (sampleAngle == MIN_SAMPLE_ANGLE)
+    {
+      minimumAdc = adc;
+      hasMinimum = true;
+      return false;
+    }
+
+    if (sampleAngle == MAX_SAMPLE_ANGLE && hasMinimum)
+    {
+      pseudoMapAdc = calculateAdc(minimumAdc, adc, multiplier);
+      hasMinimum = false;
+      return true;
+    }
+
+    return false;
+  }
+};
+} // namespace pseudo_map

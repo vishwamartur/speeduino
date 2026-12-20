@@ -3,8 +3,8 @@
 #include "../test_harness_native.h"
 #include "globals.h"
 
-void tearDown(void) 
-{ 
+void tearDown(void)
+{
   detachInterrupt( digitalPinToInterrupt(pinNumbers.pinTrigger) );
   detachInterrupt( digitalPinToInterrupt(pinNumbers.pinTrigger2) );
   detachInterrupt( digitalPinToInterrupt(pinNumbers.pinTrigger3) );
@@ -21,6 +21,7 @@ void runAllTests(void)
     extern void testDecoderState(void);
     extern void testPerToothIgnition(void);
     extern void testRevTimeCalcs(void);
+    extern void testPseudoMapCore(void);
 
     testToothLoggers();
     testDecoderBuilder();
@@ -31,6 +32,7 @@ void runAllTests(void)
     testDecoderState();
     testPerToothIgnition();
     testRevTimeCalcs();
+    testPseudoMapCore();
 }
 
 TEST_HARNESS(runAllTests)

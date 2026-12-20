@@ -1,0 +1,80 @@
+#include <unity.h>
+#include "../test_utils.h"
+#include "src/controllers/sensors/pseudo_map.h"
+
+static void test_next_sample_angle_and_delay(void)
+{
+  uint16_t target = 999U;
+  uint32_t delay = 999U;
+
+  TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 0, 36000U));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_EQUAL_UINT32(14000U, delay);
+
+  TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 200, 36000U));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
+  TEST_ASSERT_EQUAL_UINT32(16000U, delay);
+
+  TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 359, 36000U));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
+  TEST_ASSERT_EQUAL_UINT32(100U, delay);
+
+  TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 460, 36000U));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
+  TEST_ASSERT_EQUAL_UINT32(26000U, delay);
+}
+
+static void test_next_sample_rejects_unknown_speed(void)
+{
+  uint16_t target = 123U;
+  uint32_t delay = 456U;
+  TEST_ASSERT_FALSE(pseudo_map::nextSample(target, delay, 45, 0U));
+  TEST_ASSERT_EQUAL_UINT16(123U, target);
+  TEST_ASSERT_EQUAL_UINT32(456U, delay);
+}
+
+static void test_adc_multiplier_and_saturation(void)
+{
+  TEST_ASSERT_EQUAL_UINT16(600U, pseudo_map::calculateAdc(200U, 400U, 3U));
+  TEST_ASSERT_EQUAL_UINT16(1023U, pseudo_map::calculateAdc(100U, 600U, 3U));
+  TEST_ASSERT_EQUAL_UINT16(0U, pseudo_map::calculateAdc(600U, 100U, 3U));
+  TEST_ASSERT_EQUAL_UINT16(0U, pseudo_map::calculateAdc(1024U, 1024U, 3U));
+}
+
+static void test_sample_pair_requires_tdc_before_140(void)
+{
+  pseudo_map::sample_pair_t pair;
+  uint16_t result = 77U;
+
+  TEST_ASSERT_FALSE(pair.add(140U, 500U, 3U, result));
+  TEST_ASSERT_EQUAL_UINT16(77U, result);
+
+  TEST_ASSERT_FALSE(pair.add(0U, 200U, 3U, result));
+  TEST_ASSERT_TRUE(pair.add(140U, 400U, 3U, result));
+  TEST_ASSERT_EQUAL_UINT16(600U, result);
+
+  // A completed pair cannot be reused for a second maximum sample.
+  TEST_ASSERT_FALSE(pair.add(140U, 500U, 3U, result));
+}
+
+static void test_new_tdc_restarts_incomplete_pair(void)
+{
+  pseudo_map::sample_pair_t pair;
+  uint16_t result = 0U;
+
+  TEST_ASSERT_FALSE(pair.add(0U, 100U, 3U, result));
+  TEST_ASSERT_FALSE(pair.add(0U, 300U, 3U, result));
+  TEST_ASSERT_TRUE(pair.add(140U, 500U, 3U, result));
+  TEST_ASSERT_EQUAL_UINT16(600U, result);
+}
+
+void testPseudoMapCore(void)
+{
+  SET_UNITY_FILENAME() {
+    RUN_TEST_P(test_next_sample_angle_and_delay);
+    RUN_TEST_P(test_next_sample_rejects_unknown_speed);
+    RUN_TEST_P(test_adc_multiplier_and_saturation);
+    RUN_TEST_P(test_sample_pair_requires_tdc_before_140);
+    RUN_TEST_P(test_new_tdc_restarts_incomplete_pair);
+  }
+}
