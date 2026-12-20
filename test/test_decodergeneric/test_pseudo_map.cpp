@@ -153,6 +153,33 @@ static void test_acquisition_keeps_scheduler_and_pair_in_sync(void)
   TEST_ASSERT_EQUAL_UINT16(0U, target);
 }
 
+static void test_acquisition_resets_when_speed_becomes_unknown(void)
+{
+  pseudo_map::acquisition_t acquisition;
+  uint16_t target = 999U;
+  uint32_t delay = 999U;
+  uint16_t pseudoMapAdc = 55U;
+
+  // Start a pair with a valid minimum-pressure sample.
+  TEST_ASSERT_TRUE(acquisition.next(target, delay, 0, 36000U, 0));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
+  TEST_ASSERT_FALSE(acquisition.addSample(0U, 200U, 3U, pseudoMapAdc));
+
+  // Losing the speed estimate invalidates the pending schedule and pair.
+  TEST_ASSERT_FALSE(acquisition.next(target, delay, 140, 0U, 0));
+  TEST_ASSERT_FALSE(acquisition.addSample(140U, 400U, 3U, pseudoMapAdc));
+  TEST_ASSERT_EQUAL_UINT16(55U, pseudoMapAdc);
+
+  // Recovery starts with a fresh TDC sample, never the stale pre-loss pair.
+  TEST_ASSERT_TRUE(acquisition.next(target, delay, 0, 36000U, 0));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
+  TEST_ASSERT_FALSE(acquisition.addSample(0U, 250U, 3U, pseudoMapAdc));
+  TEST_ASSERT_TRUE(acquisition.next(target, delay, 0, 36000U, 0));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_TRUE(acquisition.addSample(140U, 450U, 3U, pseudoMapAdc));
+  TEST_ASSERT_EQUAL_UINT16(600U, pseudoMapAdc);
+}
+
 static void test_next_sample_rejects_unknown_speed(void)
 {
   uint16_t target = 123U;
@@ -224,6 +251,7 @@ void testPseudoMapCore(void)
     RUN_TEST_P(test_next_sample_rejects_unknown_speed);
     RUN_TEST_P(test_scheduler_state_and_reset);
     RUN_TEST_P(test_acquisition_keeps_scheduler_and_pair_in_sync);
+    RUN_TEST_P(test_acquisition_resets_when_speed_becomes_unknown);
     RUN_TEST_P(test_exact_angle_sampling_events);
     RUN_TEST_P(test_adc_multiplier_and_saturation);
     RUN_TEST_P(test_sample_pair_requires_tdc_before_140);
