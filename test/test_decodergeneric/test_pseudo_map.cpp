@@ -160,12 +160,19 @@ static void test_acquisition_resets_when_speed_becomes_unknown(void)
   uint32_t delay = 999U;
   uint16_t pseudoMapAdc = 55U;
 
-  // Start a pair with a valid minimum-pressure sample.
+  // Losing speed while a timer event is pending cancels that event.
+  TEST_ASSERT_TRUE(acquisition.next(target, delay, 0, 36000U, 0));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
+  TEST_ASSERT_FALSE(acquisition.next(target, delay, 0, 0U, 0));
+  TEST_ASSERT_FALSE(acquisition.addSample(0U, 200U, 3U, pseudoMapAdc));
+  TEST_ASSERT_EQUAL_UINT16(55U, pseudoMapAdc);
+
+  // Start a pair with a valid minimum-pressure sample after speed recovers.
   TEST_ASSERT_TRUE(acquisition.next(target, delay, 0, 36000U, 0));
   TEST_ASSERT_EQUAL_UINT16(0U, target);
   TEST_ASSERT_FALSE(acquisition.addSample(0U, 200U, 3U, pseudoMapAdc));
 
-  // Losing the speed estimate invalidates the pending schedule and pair.
+  // Losing the speed estimate after the first ADC sample invalidates the pair.
   TEST_ASSERT_FALSE(acquisition.next(target, delay, 140, 0U, 0));
   TEST_ASSERT_FALSE(acquisition.addSample(140U, 400U, 3U, pseudoMapAdc));
   TEST_ASSERT_EQUAL_UINT16(55U, pseudoMapAdc);
