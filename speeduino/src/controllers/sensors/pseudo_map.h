@@ -192,4 +192,42 @@ struct sample_pair_t
     return false;
   }
 };
+;
+
+/**
+ * Hardware-independent pseudo-MAP acquisition state. Keeps event scheduling
+ * and the TDC/140-degree ADC pair in lockstep so decoder loss or a rejected
+ * event cannot leave a stale minimum-pressure sample available.
+ */
+struct acquisition_t
+{
+  scheduler_t scheduler;
+  sample_pair_t samples;
+
+  void reset()
+  {
+    scheduler.reset();
+    samples.reset();
+  }
+
+  bool next(uint16_t &targetAngle, uint32_t &delayUs,
+            int16_t crankAngle, uint32_t revolutionTimeUs,
+            int16_t triggerAngle)
+  {
+    return scheduler.next(targetAngle, delayUs, crankAngle,
+                          revolutionTimeUs, triggerAngle);
+  }
+
+  bool addSample(uint16_t sampleAngle, uint16_t adc, uint16_t multiplier,
+                 uint16_t &pseudoMapAdc)
+  {
+    if (!scheduler.markSampled(sampleAngle))
+    {
+      samples.reset();
+      return false;
+    }
+    return samples.add(sampleAngle, adc, multiplier, pseudoMapAdc);
+  }
+};
+
 } // namespace pseudo_map
