@@ -200,6 +200,10 @@ static void test_adc_multiplier_and_saturation(void)
 {
   TEST_ASSERT_EQUAL_UINT16(600U, pseudo_map::calculateAdc(200U, 400U, 3U));
   TEST_ASSERT_EQUAL_UINT16(1023U, pseudo_map::calculateAdc(100U, 600U, 3U));
+  // The largest 16-bit multiplier must saturate without overflowing the
+  // intermediate arithmetic.
+  TEST_ASSERT_EQUAL_UINT16(1023U, pseudo_map::calculateAdc(0U, 1023U, UINT16_MAX));
+  TEST_ASSERT_EQUAL_UINT16(1023U, pseudo_map::calculateAdc(1022U, 1023U, UINT16_MAX));
   TEST_ASSERT_EQUAL_UINT16(0U, pseudo_map::calculateAdc(600U, 100U, 3U));
   TEST_ASSERT_EQUAL_UINT16(0U, pseudo_map::calculateAdc(1024U, 1024U, 3U));
   TEST_ASSERT_EQUAL_UINT16(0U, pseudo_map::calculateAdc(100U, 200U, 0U));
