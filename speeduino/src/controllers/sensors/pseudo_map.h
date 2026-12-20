@@ -134,6 +134,32 @@ struct scheduler_t
   }
 };
 
+/**
+ * Split a positive delay into a bounded timer interval and a remaining delay.
+ * Board adapters for narrow hardware counters can repeatedly arm maxIntervalUs
+ * until the final interval is reached. A zero interval is rejected to prevent
+ * an adapter from accidentally programming an immediate/ambiguous timer event.
+ */
+static inline bool nextTimerInterval(uint32_t remainingDelayUs,
+                                     uint32_t maxIntervalUs,
+                                     uint32_t &intervalUs,
+                                     uint32_t &remainingAfterUs)
+{
+  if (remainingDelayUs == 0U || maxIntervalUs == 0U) { return false; }
+
+  if (remainingDelayUs > maxIntervalUs)
+  {
+    intervalUs = maxIntervalUs;
+    remainingAfterUs = remainingDelayUs - maxIntervalUs;
+  }
+  else
+  {
+    intervalUs = remainingDelayUs;
+    remainingAfterUs = 0U;
+  }
+  return true;
+}
+
 /** Apply the issue's multiplier to a raw 10-bit ADC delta, saturating at ADC_MAX. */
 static inline uint16_t calculateAdc(uint16_t minimumAdc, uint16_t maximumAdc,
                                     uint16_t multiplier)
