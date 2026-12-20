@@ -237,3 +237,28 @@ hardware adapter is claimed by the current hardware-independent core.
 - Real-engine validation by a suitably equipped tester.
 
 No hardware validation is claimed by this branch.
+
+
+### MAP pin mapping is board-ID dependent
+
+A follow-up review of `speeduino/src/pins/pinMapping.cpp` found that
+`pinNumbers.pinMAP` is selected by the configured Speeduino board ID, not by
+the STM32 MCU macro alone. The F407 default mapping assigns MAP to PC0
+(ADC123-capable input), while the F407 Levin mapping assigns MAP to PA3
+(also ADC123-capable). Other F407 board mappings may use a different pin.
+Therefore a driver must not hard-code one ADC channel for every
+`black_F407VE` firmware build. It must either constrain support to an explicit
+board mapping or translate the selected `pinNumbers.pinMAP` to a verified
+ADC channel at runtime/build time.
+
+The same pin-mapping source assigns other analog sensors alongside MAP. For
+example, the default F407 mapping uses PC1/PC2/PC3/PC4/PC5 for TPS/IAT/CLT/O2/
+battery, while the Levin mapping uses PA2/PA0/PA1/PB0/PC2 and PC5 for its
+analog sensors. These assignments reinforce that ADC/DMA ownership must be
+reviewed against the active board mapping and all analog inputs, not just the
+MAP pin. The mapping is selected from the tune's board ID, so MCU identity
+alone is insufficient to select the ADC configuration.
+
+No ADC channel or DMA stream is reserved by this change. The exact STM32duino
+variant pin-to-channel table and the core's ADC implementation still need to
+be checked before an adapter can safely take ownership of ADC1 or DMA.
