@@ -22,12 +22,15 @@ static constexpr uint16_t ADC_MAX = 1023U;
  * Returns false when the revolution time is unknown.
  */
 static inline bool nextSample(uint16_t &targetAngle, uint32_t &delayUs,
-                              int16_t crankAngle, uint32_t revolutionTimeUs)
+                              int16_t crankAngle, uint32_t revolutionTimeUs,
+                              int16_t triggerAngle = 0)
 {
   if (revolutionTimeUs == 0U) { return false; }
 
-  int16_t normalized = crankAngle % 360;
-  if (normalized < 0) { normalized += 360; }
+  // Decoder crank angles include page4.triggerAngle (the angle ATDC of
+  // trigger tooth #1). Convert to a TDC-relative angle before scheduling.
+  int32_t normalized = ((int32_t)crankAngle - (int32_t)triggerAngle) % 360L;
+  if (normalized < 0) { normalized += 360L; }
 
   uint16_t deltaAngle;
   if (normalized < MAX_SAMPLE_ANGLE)
