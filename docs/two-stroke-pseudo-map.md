@@ -71,8 +71,13 @@ scheduler. Consequently, this change must not silently claim a timer that is
 only free on one MCU or one channel configuration.
 
 A timer adapter needs an explicit board/MCU capability decision and compile
-coverage for every supported target. The present branch does not yet contain
-such an adapter.
+coverage for every supported target. The hardware-independent core now provides
+`nextTimerInterval()` so an adapter using a narrow counter can split a long delay
+into bounded intervals without truncating the requested deadline. This helper
+only performs the arithmetic: the adapter must preserve the remaining delay
+across interrupts, handle cancellation/sync loss, and verify actual timer tick
+frequency and interrupt latency. The present branch does not yet contain such
+an adapter.
 
 ## Narrow STM32F4 timer candidate (not yet implemented)
 
