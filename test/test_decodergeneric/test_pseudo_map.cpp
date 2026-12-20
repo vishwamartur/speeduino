@@ -35,6 +35,19 @@ static void test_next_sample_angle_and_delay(void)
   TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, -10, 36000U));
   TEST_ASSERT_EQUAL_UINT16(0U, target);
   TEST_ASSERT_EQUAL_UINT32(1000U, delay);
+
+  // Decoder crank angles include the configured trigger tooth offset.
+  TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 90, 36000U, 90));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_EQUAL_UINT32(14000U, delay);
+
+  TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, 230, 36000U, 90));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
+  TEST_ASSERT_EQUAL_UINT32(22000U, delay);
+
+  TEST_ASSERT_TRUE(pseudo_map::nextSample(target, delay, -270, 36000U, 90));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_EQUAL_UINT32(14000U, delay);
 }
 
 static void test_next_sample_rejects_unknown_speed(void)
