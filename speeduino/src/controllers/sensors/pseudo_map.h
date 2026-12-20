@@ -81,6 +81,41 @@ static inline bool nextSampleEvent(uint16_t &targetAngle, uint32_t &delayUs,
   return nextSample(targetAngle, delayUs, crankAngle, revolutionTimeUs, triggerAngle);
 }
 
+/**
+ * Stateful wrapper for the angle scheduler. The board-specific timer driver
+ * owns one instance, calls next() to arm its one-shot timer, and calls
+ * markSampled() after the ADC conversion completes. reset() must be called
+ * whenever decoder synchronization is lost or the engine stops.
+ */
+struct scheduler_t
+{
+  uint16_t lastSampleAngle = UINT16_MAX;
+
+  void reset()
+  {
+    lastSampleAngle = UINT16_MAX;
+  }
+
+  bool next(uint16_t &targetAngle, uint32_t &delayUs,
+            int16_t crankAngle, uint32_t revolutionTimeUs,
+            int16_t triggerAngle)
+  {
+    return nextSampleEvent(targetAngle, delayUs, crankAngle,
+                           revolutionTimeUs, triggerAngle, lastSampleAngle);
+  }
+
+  bool markSampled(uint16_t sampleAngle)
+  {
+    if (sampleAngle != MIN_SAMPLE_ANGLE && sampleAngle != MAX_SAMPLE_ANGLE)
+    {
+      reset();
+      return false;
+    }
+    lastSampleAngle = sampleAngle;
+    return true;
+  }
+};
+
 /** Apply the issue's multiplier to a raw 10-bit ADC delta, saturating at ADC_MAX. */
 static inline uint16_t calculateAdc(uint16_t minimumAdc, uint16_t maximumAdc,
                                     uint16_t multiplier)
