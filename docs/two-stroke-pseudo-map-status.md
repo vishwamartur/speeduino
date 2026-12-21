@@ -130,3 +130,12 @@ A deeper STM32duino source audit found that HardwareTimer's index and clock help
 - Speeduino currently does not instantiate TIM9. TIM1 uses output-compare channels for idle/auxiliaries, but the inspected board adapter does not configure its break interrupt. Shared-vector ownership still needs a final link/build check.
 - TIM9 is a 16-bit timer on F407/F429, compatible with software countdown chunking at 65535 ticks. This makes it the preferred timer candidate over TIM6.
 - No adapter was added in this review; F407 is the proposed first compile-time target. F429 and F401/F411 require separate checks before support.
+
+
+### TIM9 API-level implementation constraints
+
+- The STM32duino header exposes update callback attach/detach, overflow, prescaler, counter, refresh, pause and resume methods needed for a one-shot adapter without output channels.
+- Timer should remain paused until a crank-derived event is armed; initialize in the normal timer setup section, not as an independently competing IRQ.
+- For a 16-bit timer, derive prescaler from `getTimerClkFreq()` and validate actual PSC/ARR values in the F407 build. Do not assume APB clock values.
+- A callback that rearms the next countdown chunk must stop/reset/reprogram/refresh/restart safely and clear pending update state; this behavior is not yet build- or hardware-verified.
+- TIM9 shares the TIM1-break vector. Keep STM32duino's dispatcher as sole vector owner and inspect final link/map. Adapter ISR must not call `analogRead()` or block on ADC conversion.
