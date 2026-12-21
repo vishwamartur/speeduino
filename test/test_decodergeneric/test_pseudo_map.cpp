@@ -476,24 +476,13 @@ static void test_timed_acquisition_requires_fresh_adc_snapshot(void)
   TEST_ASSERT_TRUE(cache.publish(200U, 1000U));
   TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
                                   65535U, &token));
-  TEST_ASSERT_FALSE(timed.addFreshSample(token, 0U, cache, 1050U, 50U,
+  TEST_ASSERT_FALSE(timed.addFreshSample(token, 0U, cache, 1051U, 50U,
                                          3U, result, sequence));
   TEST_ASSERT_EQUAL_UINT16(77U, result);
-  TEST_ASSERT_EQUAL_UINT16(1U, sequence);
+  TEST_ASSERT_EQUAL_UINT16(888U, sequence);
 
-  // The second sample must also be fresh. A stale cache aborts the pair and
-  // prevents the previous TDC reading from being combined with later data.
-  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
-                                  65535U, &token));
-  TEST_ASSERT_EQUAL_UINT16(140U, target);
-  TEST_ASSERT_TRUE(timed.onTimer(token, interval));
-  TEST_ASSERT_FALSE(timed.addFreshSample(token, 140U, cache, 1200U, 50U,
-                                         3U, result, sequence));
-  TEST_ASSERT_FALSE(timed.acquisition.scheduler.hasPendingSample);
-  TEST_ASSERT_FALSE(timed.eventReady);
-  TEST_ASSERT_EQUAL_UINT16(77U, result);
-
-  // Fresh samples from both crank events produce a complete pseudo-MAP value.
+  // A fresh TDC sample starts the pair. Reusing the same buffered conversion
+  // at 140 degrees must be rejected even if it remains inside maxAgeUs.
   TEST_ASSERT_TRUE(cache.publish(200U, 2000U));
   TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
                                   65535U, &token));
@@ -502,11 +491,26 @@ static void test_timed_acquisition_requires_fresh_adc_snapshot(void)
   TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
                                   65535U, &token));
   TEST_ASSERT_TRUE(timed.onTimer(token, interval));
-  TEST_ASSERT_TRUE(cache.publish(400U, 3000U));
-  TEST_ASSERT_TRUE(timed.addFreshSample(token, 140U, cache, 3000U, 10U,
+  TEST_ASSERT_FALSE(timed.addFreshSample(token, 140U, cache, 2005U, 10U,
+                                         3U, result, sequence));
+  TEST_ASSERT_FALSE(timed.acquisition.scheduler.hasPendingSample);
+  TEST_ASSERT_FALSE(timed.eventReady);
+  TEST_ASSERT_EQUAL_UINT16(77U, result);
+
+  // New conversions at both events complete a pair and advance the sequence.
+  TEST_ASSERT_TRUE(cache.publish(200U, 3000U));
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
+                                  65535U, &token));
+  TEST_ASSERT_FALSE(timed.addFreshSample(token, 0U, cache, 3000U, 10U,
+                                         3U, result, sequence));
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
+                                  65535U, &token));
+  TEST_ASSERT_TRUE(timed.onTimer(token, interval));
+  TEST_ASSERT_TRUE(cache.publish(400U, 4000U));
+  TEST_ASSERT_TRUE(timed.addFreshSample(token, 140U, cache, 4000U, 10U,
                                         3U, result, sequence));
   TEST_ASSERT_EQUAL_UINT16(600U, result);
-  TEST_ASSERT_EQUAL_UINT16(3U, sequence);
+  TEST_ASSERT_EQUAL_UINT16(4U, sequence);
 }
 
 static void test_adc_sample_cache_enforces_freshness_and_wraparound(void)
