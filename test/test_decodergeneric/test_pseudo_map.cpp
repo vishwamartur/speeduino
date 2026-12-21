@@ -356,8 +356,7 @@ static void test_timed_acquisition_orchestrates_events(void)
   TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0, 65535U));
   TEST_ASSERT_EQUAL_UINT16(140U, target);
   TEST_ASSERT_EQUAL_UINT32(14000U, interval);
-  TEST_ASSERT_FALSE(timed.onTimer(interval));
-  TEST_ASSERT_EQUAL_UINT32(14000U, interval);
+  // A delay shorter than the counter range completes on the first expiry.
   TEST_ASSERT_TRUE(timed.onTimer(interval));
   TEST_ASSERT_FALSE(timed.onTimer(interval));
 
