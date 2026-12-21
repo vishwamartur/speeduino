@@ -160,6 +160,67 @@ static inline bool nextTimerInterval(uint32_t remainingDelayUs,
   return true;
 }
 
+/**
+ * Stateful countdown for hardware timers whose counter cannot represent the
+ * full crank-angle delay. The adapter arms each returned interval and calls
+ * advance() from its timer callback. cancel() invalidates any outstanding
+ * callback after engine stop or decoder sync loss.
+ */
+struct timer_countdown_t
+{
+  uint32_t remainingUs = 0U;
+  bool active = false;
+
+  void cancel()
+  {
+    remainingUs = 0U;
+    active = false;
+  }
+
+  bool start(uint32_t delayUs, uint32_t maxIntervalUs, uint32_t &intervalUs)
+  {
+    if (delayUs == 0U || maxIntervalUs == 0U)
+    {
+      cancel();
+      return false;
+    }
+
+    uint32_t nextRemaining = 0U;
+    if (!nextTimerInterval(delayUs, maxIntervalUs, intervalUs, nextRemaining))
+    {
+      cancel();
+      return false;
+    }
+
+    remainingUs = nextRemaining;
+    active = true;
+    return true;
+  }
+
+  // Returns true when the final interval has elapsed and the sample event
+  // should fire. Otherwise writes the next bounded interval for the adapter.
+  bool advance(uint32_t maxIntervalUs, uint32_t &intervalUs)
+  {
+    if (!active || maxIntervalUs == 0U) { return false; }
+
+    if (remainingUs == 0U)
+    {
+      active = false;
+      return true;
+    }
+
+    uint32_t nextRemaining = 0U;
+    if (!nextTimerInterval(remainingUs, maxIntervalUs, intervalUs, nextRemaining))
+    {
+      cancel();
+      return false;
+    }
+
+    remainingUs = nextRemaining;
+    return false;
+  }
+};
+
 /** Apply the issue's multiplier to a raw 10-bit ADC delta, saturating at ADC_MAX. */
 static inline uint16_t calculateAdc(uint16_t minimumAdc, uint16_t maximumAdc,
                                     uint16_t multiplier)
