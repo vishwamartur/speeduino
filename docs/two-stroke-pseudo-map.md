@@ -415,3 +415,76 @@ Implementation consequence: stop treating ADC2 interrupt acquisition as the
 next adapter step. First design and validate a single ADC ownership model
 compatible with every analog input and the normal Speeduino MAP/EMAP polling
 path. Until then, keep pseudo-MAP hardware acquisition disabled.
+
+
+### Existing STM32F4 ADC-DMA cache experiment in Speeduino
+
+Issue [#1518](https://github.com/speeduino/speeduino/issues/1518) (opened
+2026-07-09) documents an existing STM32 optimization experiment by
+`gdiciocco` on the `stm32-optimized` branch. It includes a reusable
+architectural precedent for this blocker: a board-side ADC cache that
+registers configured analog pins, configures ADC1 in scan/continuous mode,
+and transfers the regular-conversion sequence into a circular DMA buffer.
+The experiment's `sensors.cpp` reads the cache first and falls back to
+`analogRead()` when a pin is not registered. It also refreshes the registered
+pin set when runtime analog-input configuration changes.
+
+The inspected prototype files are:
+- `speeduino/src/STM32_ADC/stm32_adc_cache.h`
+- `speeduino/src/STM32_ADC/stm32_adc_cache.cpp`
+- `speeduino/sensors.cpp` (cache registration and read integration)
+
+This is more relevant than a second ADC handle: it moves all registered
+external analog inputs onto one persistent ADC1/DMA acquisition owner, so the
+normal sensor readers consume cached values rather than repeatedly invoking
+the short-lived core `analogRead()` path. The prototype is explicitly
+experimental and its issue states that it has not been validated on a running
+engine. It must be reviewed and tested before reuse; this note does not import
+or endorse it as production-ready.
+
+For pseudo-MAP, the cache offers a possible route to a non-blocking phase
+sample: the crank-angle event can snapshot the most recent MAP conversion
+from the DMA buffer, rather than starting a blocking conversion inside the
+timer ISR. However, this is only an approximation to a conversion initiated
+at the exact crank angle. The prototype stores no per-channel conversion
+timestamp, so the age of the MAP value at the event is not directly known.
+The maximum age depends on the number and order of registered channels, ADC
+clock, per-channel sample time, DMA update behavior, and any pauses/restarts
+during configuration refresh. Those values must be measured or bounded before
+the sampled crank phase can be claimed.
+
+Specific review items before adapting this prototype:
+
+1. Confirm every Speeduino analog consumer on the selected build uses the
+   cache while it is active; any direct `analogRead()` call can invoke the
+   core's ADC teardown and disrupt the DMA-owned ADC.
+2. Confirm ADC1, DMA2 Stream 0 / Channel 0, its IRQ/vector requirements, and
+   the selected board's pin/channel mapping are free for each supported
+   configuration. The prototype's stream choice is not a global reservation.
+3. Review failure paths: DMA/ADC init failure, partial channel registration,
+   runtime reconfiguration while running, cache fallback, and restart after
+   stop/deinit. A failed cache start must not leave sensor reads silently stale.
+4. Add per-channel freshness/sequence metadata (or a provable scan-time bound)
+   so the crank event can reject a stale MAP value and quantify worst-case
+   phase error.
+5. Ensure the MAP channel is sampled often enough for the target RPM and
+   sensor source impedance. The prototype uses a fixed 15-cycle sample time;
+   that must be validated for the actual MAP sensor and board analog front end.
+6. Keep the DMA ISR and crank-event path bounded. Only copy a coherent sample
+   and set a small handoff flag; do not perform calibration, filtering, or
+   MAP history updates in either interrupt.
+7. Preserve the normal analog sensor set, including dynamically configured
+   auxiliary inputs, EMAP, barometric input, and any external pressure/knock
+   inputs, when constructing or refreshing the ADC scan.
+
+A useful first validation target is a signal-generator/bench test that compares
+the DMA-buffer MAP sample against a separately timestamped reference at each
+pseudo-MAP event over the supported RPM range. The error budget must include
+both timer-event jitter and ADC sample age; the two must not be conflated.
+
+This existing work changes the next engineering step: instead of inventing a
+new ADC service from scratch, review the #1518 ADC cache prototype and extract
+a narrow, testable board-level ADC-cache contract. The pseudo-MAP driver can
+then consume a timestamped MAP sample from that contract. No code from the
+prototype has been copied into this bounty branch, and no ADC/DMA hardware path
+is enabled here.
