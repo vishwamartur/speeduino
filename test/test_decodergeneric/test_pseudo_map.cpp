@@ -339,6 +339,36 @@ static void test_timer_countdown_chunks_and_cancels(void)
   TEST_ASSERT_FALSE(timer.active);
 }
 
+static void test_timed_acquisition_orchestrates_events(void)
+{
+  pseudo_map::timed_acquisition_t timed;
+  uint16_t target = UINT16_MAX;
+  uint32_t interval = UINT32_MAX;
+  uint16_t pseudoMapAdc = 17U;
+
+  // At TDC the first event is immediate and requires no timer programming.
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0, 65535U));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
+  TEST_ASSERT_EQUAL_UINT32(0U, interval);
+  TEST_ASSERT_FALSE(timed.addSample(0U, 200U, 3U, pseudoMapAdc));
+
+  // The next event is 140 degrees later and is represented by the timer.
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0, 65535U));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_EQUAL_UINT32(14000U, interval);
+  TEST_ASSERT_FALSE(timed.onTimer(interval));
+  TEST_ASSERT_EQUAL_UINT32(14000U, interval);
+  TEST_ASSERT_TRUE(timed.onTimer(interval));
+  TEST_ASSERT_FALSE(timed.onTimer(interval));
+
+  TEST_ASSERT_TRUE(timed.addSample(140U, 400U, 3U, pseudoMapAdc));
+  TEST_ASSERT_EQUAL_UINT16(600U, pseudoMapAdc);
+
+  // A zero timer limit is rejected and cancels any outstanding state.
+  TEST_ASSERT_FALSE(timed.schedule(target, interval, 140, 36000U, 0, 0U));
+  TEST_ASSERT_FALSE(timed.timer.active);
+}
+
 static void test_next_sample_handles_maximum_revolution_time(void)
 {
   uint16_t target = UINT16_MAX;
@@ -365,6 +395,7 @@ void testPseudoMapCore(void)
     RUN_TEST_P(test_next_sample_handles_maximum_revolution_time);
     RUN_TEST_P(test_narrow_timer_delay_chunking);
     RUN_TEST_P(test_timer_countdown_chunks_and_cancels);
+    RUN_TEST_P(test_timed_acquisition_orchestrates_events);
     RUN_TEST_P(test_interrupted_pair_is_discarded);
   }
 }
