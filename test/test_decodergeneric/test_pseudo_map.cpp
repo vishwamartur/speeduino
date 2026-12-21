@@ -461,6 +461,45 @@ static void test_timed_acquisition_ignores_callbacks_from_old_generation(void)
   TEST_ASSERT_EQUAL_UINT16(91U, pseudoMapAdc);
 }
 
+static void test_adc_sample_cache_enforces_freshness_and_wraparound(void)
+{
+  pseudo_map::adc_sample_cache_t cache;
+  uint16_t adc = 777U;
+  uint16_t sequence = 888U;
+
+  TEST_ASSERT_FALSE(cache.readFresh(1000U, 100U, adc, sequence));
+  TEST_ASSERT_FALSE(cache.publish(1024U, 900U));
+  TEST_ASSERT_FALSE(cache.readFresh(1000U, 100U, adc, sequence));
+
+  TEST_ASSERT_TRUE(cache.publish(512U, 900U));
+  TEST_ASSERT_TRUE(cache.readFresh(1000U, 100U, adc, sequence));
+  TEST_ASSERT_EQUAL_UINT16(512U, adc);
+  TEST_ASSERT_EQUAL_UINT16(1U, sequence);
+
+  // Age exactly at the configured limit is accepted; one microsecond older
+  // is rejected without modifying caller outputs.
+  TEST_ASSERT_TRUE(cache.readFresh(1000U, 100U, adc, sequence));
+  TEST_ASSERT_FALSE(cache.readFresh(1001U, 100U, adc, sequence));
+  TEST_ASSERT_EQUAL_UINT16(512U, adc);
+  TEST_ASSERT_EQUAL_UINT16(1U, sequence);
+
+  TEST_ASSERT_TRUE(cache.publish(600U, 1100U));
+  TEST_ASSERT_TRUE(cache.readFresh(1100U, 0U, adc, sequence));
+  TEST_ASSERT_EQUAL_UINT16(600U, adc);
+  TEST_ASSERT_EQUAL_UINT16(2U, sequence);
+
+  // Unsigned subtraction handles a timestamp crossing UINT32_MAX.
+  TEST_ASSERT_TRUE(cache.publish(700U, UINT32_MAX - 5U));
+  TEST_ASSERT_TRUE(cache.readFresh(4U, 10U, adc, sequence));
+  TEST_ASSERT_EQUAL_UINT16(700U, adc);
+  TEST_ASSERT_FALSE(cache.readFresh(5U, 10U, adc, sequence));
+
+  // Ambiguous ages >= 2^31 are rejected.
+  TEST_ASSERT_FALSE(cache.readFresh(4U, 0x80000000UL, adc, sequence));
+  cache.invalidate();
+  TEST_ASSERT_FALSE(cache.readFresh(4U, 10U, adc, sequence));
+}
+
 static void test_next_sample_handles_maximum_revolution_time(void)
 {
   uint16_t target = UINT16_MAX;
@@ -484,7 +523,7 @@ void testPseudoMapCore(void)
     RUN_TEST_P(test_sample_pair_requires_tdc_before_140);
     RUN_TEST_P(test_new_tdc_restarts_incomplete_pair);
     RUN_TEST_P(test_sample_pair_rejects_negative_delta_and_recovers);
-    RUN_TEST_P(test_next_sample_handles_maximum_revolution_time);
+    RUN_TEST_P(test_adc_sample_cache_enforces_freshness_and_wraparound);\n    RUN_TEST_P(test_next_sample_handles_maximum_revolution_time);
     RUN_TEST_P(test_narrow_timer_delay_chunking);
     RUN_TEST_P(test_timer_countdown_chunks_and_cancels);
     RUN_TEST_P(test_timed_acquisition_orchestrates_events);
