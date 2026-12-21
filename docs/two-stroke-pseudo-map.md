@@ -488,3 +488,49 @@ a narrow, testable board-level ADC-cache contract. The pseudo-MAP driver can
 then consume a timestamped MAP sample from that contract. No code from the
 prototype has been copied into this bounty branch, and no ADC/DMA hardware path
 is enabled here.
+
+
+### Detailed review of the #1518 ADC-DMA prototype (source inspection)
+
+The prototype source at commit `bbcd3c8df6f80b788d18c6b1bd027e2c17942249`
+was inspected directly. Its ADC cache is a useful single-owner starting point,
+but it is not yet sufficient for crank-phase sampling:
+
+- It configures ADC1 for continuous scan and circular DMA, with a fixed
+  DMA2 Stream 0 / Channel 0 assignment and a maximum of 16 registered channels.
+  The stream/channel choice is hard-coded in the prototype and must be checked
+  against the exact F407/F429 build and any enabled libraries before reuse.
+- The DMA buffer contains only raw 16-bit channel values. There is no per-channel
+  conversion timestamp, scan counter, or freshness API, and no DMA half-transfer
+  or transfer-complete callback publishes a coherent scan generation.
+- `stm32AdcCacheRead()` directly reads the selected DMA buffer element. It
+  does not return a timestamp or sequence and does not provide a snapshot
+  boundary with the DMA writer. A crank event cannot determine whether the
+  returned value was acquired before or after the requested phase, nor bound
+  its age from the API alone.
+- `readAnalogPin()` falls back to ordinary `analogRead()` if cache lookup
+  fails. Under the stock STM32duino ADC lifecycle, that fallback may
+  deinitialize/reset the shared ADC domain and disrupt the persistent ADC1
+  owner. The production design must fail explicitly or transition the whole
+  ADC service safely; it must not silently call the blocking core path while
+  DMA ownership is active.
+- Dynamic registration stops the active DMA/ADC, performs an initial
+  `analogRead()`, appends the channel, then restarts the scan. This is a
+  deliberate but potentially disruptive reconfiguration window. It needs a
+  defined policy while the engine is running, including invalidating all
+  cached timestamps and refusing pseudo-MAP events until a complete new scan
+  has been observed.
+- The prototype's fixed 15-cycle ADC sample time and scan ordering need
+  validation against the actual sensor impedance, analog front end, channel
+  count, and engine speed. Merely registering MAP does not make its conversion
+  phase deterministic.
+
+**Decision:** do not copy the prototype into the bounty branch as-is and do
+not connect its raw cache value to `addFreshSample()`. First extract a unified
+ADC owner that (a) owns every external analog conversion while active,
+(b) has no uncoordinated `analogRead()` fallback, (c) publishes coherent
+per-channel sample values with monotonically increasing sequence IDs and
+acquisition timestamps, and (d) marks the service unavailable during
+reconfiguration or failure. Only then can the existing pseudo-MAP freshness
+contract be connected to the MAP channel. This is a source-level review; no
+hardware behavior or timing performance is claimed.
