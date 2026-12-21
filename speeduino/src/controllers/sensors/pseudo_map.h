@@ -325,4 +325,67 @@ struct acquisition_t
   }
 };
 
+
+/**
+ * Hardware-independent orchestration for a board adapter. schedule() reserves
+ * the next acquisition event and returns either intervalUs==0 for an immediate
+ * sample or a bounded timer interval to arm. onTimer() is called for each
+ * timer expiry; it returns true only when the crank-angle event is due.
+ */
+struct timed_acquisition_t
+{
+  acquisition_t acquisition;
+  timer_countdown_t timer;
+  uint32_t maxIntervalUs = 0U;
+
+  void reset()
+  {
+    acquisition.reset();
+    timer.cancel();
+    maxIntervalUs = 0U;
+  }
+
+  bool schedule(uint16_t &targetAngle, uint32_t &intervalUs,
+                int16_t crankAngle, uint32_t revolutionTimeUs,
+                int16_t triggerAngle, uint32_t timerMaxIntervalUs)
+  {
+    uint32_t delayUs = 0U;
+    if (timerMaxIntervalUs == 0U
+        || !acquisition.next(targetAngle, delayUs, crankAngle,
+                             revolutionTimeUs, triggerAngle))
+    {
+      reset();
+      return false;
+    }
+
+    maxIntervalUs = timerMaxIntervalUs;
+    if (delayUs == 0U)
+    {
+      timer.cancel();
+      intervalUs = 0U;
+      return true;
+    }
+
+    return timer.start(delayUs, maxIntervalUs, intervalUs);
+  }
+
+  bool onTimer(uint32_t &nextIntervalUs)
+  {
+    return timer.advance(maxIntervalUs, nextIntervalUs);
+  }
+
+  bool addSample(uint16_t sampleAngle, uint16_t adc, uint16_t multiplier,
+                 uint16_t &pseudoMapAdc)
+  {
+    if (!acquisition.addSample(sampleAngle, adc, multiplier, pseudoMapAdc))
+    {
+      // A false result is normal for the first (TDC) sample. Keep the timer
+      // wrapper alive; acquisition owns pair validity and event sequencing.
+      return false;
+    }
+    timer.cancel();
+    return true;
+  }
+};
+
 } // namespace pseudo_map
