@@ -29,7 +29,7 @@ Files:
 - `test/test_decodergeneric/main.cpp`
 
 The test source covers angle/delay calculations, wraparound, trigger offsets, immediate events, pair ordering, multiplier/saturation, reset behavior, timer chunking, timed acquisition, early samples, and stale callback generations. The test suite is registered with the generic decoder test runner.
-- Adds tests for freshness boundary behavior, 32-bit sequence tracking, stale-sample rejection, and preventing the same cached conversion from being reused at both crank phases.
+- Adds tests for freshness boundary behavior, 32-bit sequence tracking, stale-sample rejection, preventing the same cached conversion from being reused at both crank phases, and preventing reuse after acquisition reset.
 
 **Important:** These tests have been added but have not been executed in a verified build environment. Their presence is not evidence that they pass.
 
@@ -57,7 +57,7 @@ Documents:
 - Board-ID-dependent MAP pin mapping on F407 variants.
 - STM32duino 2.12.0 blocking `analogRead()` behavior and shared ADC teardown/reset issue.
 - Why an independent ADC2 driver is unsafe under the stock ADC lifecycle.
-- The existing experimental ADC-DMA cache work associated with issue #1518 and the freshness/ownership gaps that must be reviewed before adapting it.
+- The existing experimental ADC-DMA cache work associated with issue #1518 and the freshness/ownership gaps that must be reviewed before adapting it. A direct source review of the prototype identified its fixed DMA2 Stream 0/Channel 0 assignment, raw-value-only circular buffer, lack of scan timestamps/generation callbacks, uncoordinated `analogRead()` fallback, and ADC stop/restart during dynamic pin registration.
 - Risks around timer ownership, DMA stream/vector ownership, sample age, MAP/EMAP coexistence, and configuration compatibility.
 
 ## What is not implemented yet
@@ -90,7 +90,7 @@ Documents:
 ## Current verification snapshot
 
 - Fork branch comparison before this status refresh: **70 commits ahead, 0 behind** `master`.
-- Latest implementation commits include `4dd7d5942a822a38bd5cc432ebc9b1cbdb129f7f` (32-bit callback generations) and `7465e6d2915f6a5b8bf9c4e5a1125a06c6194f5f` (updated token and freshness tests).
+- Latest implementation commits include `ff4631c81590105164531092c16a83ef6fa47adf` (test cached-conversion reuse rejection after reset) and `10a3369b1d947d154747a99b38693513f96f1fcf` (document ADC-DMA prototype review).
 - Unit tests: added and registered; execution not verified.
 - Firmware build: not verified.
 - CI: no successful run has been established for the latest branch commit.
