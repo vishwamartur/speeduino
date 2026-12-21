@@ -338,3 +338,33 @@ DMA is not necessarily required for the two isolated MAP conversions. The STM32F
 Current implementation decision: prefer investigating one-shot ADC2 interrupt acquisition before adding DMA. It is the smaller resource footprint for two samples per engine cycle. Still not ready to implement: confirm shared ADC IRQ ownership in the linked STM32 core/startup and firmware build, confirm the HAL/MSP initialization behavior for ADC2 and the selected MAP GPIO, and prove that ADC2 does not get reset/deinitialized by the core's ADC1 analog-read MSP path. If any of those checks fail, do not enable the adapter by default.
 
 Reference: ST RM0090, DMA2 request mapping Table 44 (ADC2: Stream 2 or Stream 3, Channel 1), and STM32duino Arduino Core 2.12.0 STM32F4 HAL ADC driver (HAL_ADC_Start_IT, HAL_ADC_IRQHandler, HAL_ADC_ConvCpltCallback).
+
+### TIM6 ownership caveat from STM32 HAL time-base templates
+
+A further check of the STM32F4 HAL time-base implementation shows that TIM6 is
+also used by ST's optional HAL time-base template: `HAL_InitTick()` can
+configure TIM6 for a 1 ms tick, enable `TIM6_DAC_IRQn`, and dispatch through
+`TIM6_DAC_IRQHandler()`. The STM32duino HardwareTimer documentation also
+notes that TIM6/TIM7 may be consumed by core libraries such as Tone/Servo when
+those features are enabled.
+
+This does **not** prove that the Speeduino F407/F429 builds currently use TIM6
+for HAL tick or Tone/Servo. It does mean that absence of a `Timer6` object in
+Speeduino's board source is not sufficient evidence that TIM6 is free. Before
+using TIM6, inspect the exact resolved STM32duino 2.12.0 build configuration,
+linked HAL time-base implementation, startup/vector ownership, and enabled
+core libraries for each target. If TIM6 is the HAL time base or its shared
+`TIM6_DAC_IRQn` vector is owned elsewhere, it must not be reused by the
+pseudo-MAP adapter.
+
+References:
+- ST STM32F4 HAL time-base template API and `TIM6_DAC_IRQHandler()`:
+  https://mikrocontroller.ti.bfh.ch/halDoc/group__HAL__TimeBase__TIM.html
+- STM32duino HardwareTimer documentation (TIM6/TIM7 may be used by Tone/Servo):
+  https://stm32duino.github.io/dev/HardwareTimer-library/
+- ST HAL ADC interrupt model (`HAL_ADC_Start_IT()`, IRQ handler, and
+  conversion-complete callback):
+  https://github.com/stm32duino/Arduino_Core_STM32/blob/main/system/Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_adc.c
+
+The timer and ADC ownership questions remain an integration gate; no TIM6 or
+ADC2 resource is reserved by the current branch.
