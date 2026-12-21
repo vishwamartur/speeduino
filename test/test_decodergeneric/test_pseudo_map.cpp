@@ -468,7 +468,7 @@ static void test_timed_acquisition_requires_fresh_adc_snapshot(void)
   uint16_t target = UINT16_MAX;
   uint32_t interval = 0U;
   uint16_t result = 77U;
-  uint16_t sequence = 0U;
+  uint32_t sequence = 0U;
   uint16_t token = 0U;
 
   // First TDC event is immediate; the cache timestamp must be close enough
@@ -479,7 +479,7 @@ static void test_timed_acquisition_requires_fresh_adc_snapshot(void)
   TEST_ASSERT_FALSE(timed.addFreshSample(token, 0U, cache, 1051U, 50U,
                                          3U, result, sequence));
   TEST_ASSERT_EQUAL_UINT16(77U, result);
-  TEST_ASSERT_EQUAL_UINT16(888U, sequence);
+  TEST_ASSERT_EQUAL_UINT32(888U, sequence);
 
   // A fresh TDC sample starts the pair. Reusing the same buffered conversion
   // at 140 degrees must be rejected even if it remains inside maxAgeUs.
@@ -510,14 +510,14 @@ static void test_timed_acquisition_requires_fresh_adc_snapshot(void)
   TEST_ASSERT_TRUE(timed.addFreshSample(token, 140U, cache, 4000U, 10U,
                                         3U, result, sequence));
   TEST_ASSERT_EQUAL_UINT16(600U, result);
-  TEST_ASSERT_EQUAL_UINT16(4U, sequence);
+  TEST_ASSERT_EQUAL_UINT32(4U, sequence);
 }
 
 static void test_adc_sample_cache_enforces_freshness_and_wraparound(void)
 {
   pseudo_map::adc_sample_cache_t cache;
   uint16_t adc = 777U;
-  uint16_t sequence = 888U;
+  uint32_t sequence = 888U;
 
   TEST_ASSERT_FALSE(cache.readFresh(1000U, 100U, adc, sequence));
   TEST_ASSERT_FALSE(cache.publish(1024U, 900U));
@@ -526,7 +526,7 @@ static void test_adc_sample_cache_enforces_freshness_and_wraparound(void)
   TEST_ASSERT_TRUE(cache.publish(512U, 900U));
   TEST_ASSERT_TRUE(cache.readFresh(1000U, 100U, adc, sequence));
   TEST_ASSERT_EQUAL_UINT16(512U, adc);
-  TEST_ASSERT_EQUAL_UINT16(1U, sequence);
+  TEST_ASSERT_EQUAL_UINT32(1U, sequence);
 
   // Age exactly at the configured limit is accepted; one microsecond older
   // is rejected without modifying caller outputs.
@@ -538,7 +538,7 @@ static void test_adc_sample_cache_enforces_freshness_and_wraparound(void)
   TEST_ASSERT_TRUE(cache.publish(600U, 1100U));
   TEST_ASSERT_TRUE(cache.readFresh(1100U, 0U, adc, sequence));
   TEST_ASSERT_EQUAL_UINT16(600U, adc);
-  TEST_ASSERT_EQUAL_UINT16(2U, sequence);
+  TEST_ASSERT_EQUAL_UINT32(2U, sequence);
 
   // Unsigned subtraction handles a timestamp crossing UINT32_MAX.
   TEST_ASSERT_TRUE(cache.publish(700U, UINT32_MAX - 5U));
