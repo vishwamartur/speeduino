@@ -595,7 +595,9 @@ void testPseudoMapCore(void)
     RUN_TEST_P(test_sample_pair_requires_tdc_before_140);
     RUN_TEST_P(test_new_tdc_restarts_incomplete_pair);
     RUN_TEST_P(test_sample_pair_rejects_negative_delta_and_recovers);
-    RUN_TEST_P(test_timed_acquisition_requires_fresh_adc_snapshot);\n    RUN_TEST_P(test_adc_sample_cache_enforces_freshness_and_wraparound);\n    RUN_TEST_P(test_next_sample_handles_maximum_revolution_time);
+    RUN_TEST_P(test_timed_acquisition_requires_fresh_adc_snapshot);
+    RUN_TEST_P(test_adc_sample_cache_enforces_freshness_and_wraparound);
+    RUN_TEST_P(test_next_sample_handles_maximum_revolution_time);
     RUN_TEST_P(test_narrow_timer_delay_chunking);
     RUN_TEST_P(test_timer_countdown_chunks_and_cancels);
     RUN_TEST_P(test_timed_acquisition_orchestrates_events);
