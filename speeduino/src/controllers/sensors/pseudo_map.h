@@ -338,6 +338,7 @@ struct timed_acquisition_t
   timer_countdown_t timer;
   uint32_t maxIntervalUs = 0U;
   bool eventReady = false;
+  uint16_t eventGeneration = 0U;
 
   void reset()
   {
@@ -345,14 +346,18 @@ struct timed_acquisition_t
     timer.cancel();
     maxIntervalUs = 0U;
     eventReady = false;
+    ++eventGeneration; // Invalidate callbacks already queued by the hardware.
   }
 
   bool schedule(uint16_t &targetAngle, uint32_t &intervalUs,
                 int16_t crankAngle, uint32_t revolutionTimeUs,
-                int16_t triggerAngle, uint32_t timerMaxIntervalUs)
+                int16_t triggerAngle, uint32_t timerMaxIntervalUs,
+                uint16_t *callbackToken = nullptr)
   {
     uint32_t delayUs = 0U;
     eventReady = false;
+    ++eventGeneration;
+    if (callbackToken != nullptr) { *callbackToken = eventGeneration; }
     if (timerMaxIntervalUs == 0U
         || !acquisition.next(targetAngle, delayUs, crankAngle,
                              revolutionTimeUs, triggerAngle))
@@ -378,19 +383,26 @@ struct timed_acquisition_t
     return true;
   }
 
-  bool onTimer(uint32_t &nextIntervalUs)
+  // Hardware adapters capture the token when arming a timer. A delayed IRQ
+  // from an earlier arm must not expire a newer event.
+  bool onTimer(uint16_t callbackToken, uint32_t &nextIntervalUs)
   {
-    if (eventReady) { return false; }
+    if (callbackToken != eventGeneration || eventReady) { return false; }
     eventReady = timer.advance(maxIntervalUs, nextIntervalUs);
     return eventReady;
   }
 
-  bool addSample(uint16_t sampleAngle, uint16_t adc, uint16_t multiplier,
-                 uint16_t &pseudoMapAdc)
+  bool onTimer(uint32_t &nextIntervalUs)
   {
-    // A conversion may only be accepted for the event that has actually
-    // elapsed. Reject early, duplicate, stale or malformed callbacks and
-    // cancel the timer so an old event cannot contaminate the next pair.
+    return onTimer(eventGeneration, nextIntervalUs);
+  }
+
+  bool addSample(uint16_t callbackToken, uint16_t sampleAngle, uint16_t adc,
+                 uint16_t multiplier, uint16_t &pseudoMapAdc)
+  {
+    // Ignore callbacks from an event invalidated by reset or rescheduling.
+    if (callbackToken != eventGeneration) { return false; }
+
     if (!eventReady || adc > ADC_MAX
         || !acquisition.scheduler.hasPendingSample
         || acquisition.scheduler.pendingSampleAngle != sampleAngle)
@@ -402,6 +414,12 @@ struct timed_acquisition_t
     eventReady = false;
     timer.cancel();
     return acquisition.addSample(sampleAngle, adc, multiplier, pseudoMapAdc);
+  }
+
+  bool addSample(uint16_t sampleAngle, uint16_t adc, uint16_t multiplier,
+                 uint16_t &pseudoMapAdc)
+  {
+    return addSample(eventGeneration, sampleAngle, adc, multiplier, pseudoMapAdc);
   }
 };
 
