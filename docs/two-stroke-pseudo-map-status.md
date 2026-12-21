@@ -117,3 +117,8 @@ This status file deliberately distinguishes implemented software scaffolding fro
 - Inspected STM32duino HardwareTimer source: setup() registers the instance in the core global timer-object table and configures timer/NVIC ownership; resume() enables the update interrupt for an update callback. Any adapter must follow that ownership model and validate update-only operation on the exact MCU.
 - platformio.ini constrains the STM32 platform to ^19.5.0 but does not pin the resolved framework package. Exact build provenance still needs to be captured from a real PlatformIO build.
 - No TIM6 code was added because the exact F407/F429 IRQ/index/DAC checks are not yet proven. The hardware adapter remains blocked rather than risking a collision with ignition, injection, or the 1 ms scheduler.
+
+
+### TIM6 IRQ-dispatcher finding
+
+A deeper STM32duino source audit found that HardwareTimer's index and clock helpers recognize TIM6, but the inspected HardwareTimer.cpp does not provide a TIM6_DAC_IRQHandler/TIM6_IRQHandler dispatcher that forwards the shared vector to the registered timer handle. The F4 timer-name mapping is not itself an interrupt handler. The HAL timebase template has a TIM6_DAC_IRQHandler for its own timebase handle, but that does not establish that the ordinary Arduino build links it for a user HardwareTimer. A custom handler would own the shared TIM6/DAC vector and must preserve DAC servicing. Therefore TIM6 is not approved through the generic HardwareTimer API; a final target link/map audit or a different timing resource is required before any implementation.
