@@ -238,7 +238,7 @@ struct adc_sample_cache_t
 {
   uint16_t adc = 0U;
   uint32_t timestampUs = 0U;
-  uint16_t sequence = 0U;
+  uint32_t sequence = 0U;
   bool valid = false;
 
   void invalidate()
@@ -262,7 +262,7 @@ struct adc_sample_cache_t
   }
 
   bool readFresh(uint32_t nowUs, uint32_t maxAgeUs,
-                 uint16_t &sampleAdc, uint16_t &sampleSequence) const
+                 uint16_t &sampleAdc, uint32_t &sampleSequence) const
   {
     // Signed-range restriction makes wrap-safe unsigned age comparisons
     // unambiguous for ordinary monotonic 32-bit microsecond clocks.
@@ -395,7 +395,7 @@ struct timed_acquisition_t
   uint32_t maxIntervalUs = 0U;
   bool eventReady = false;
   uint16_t eventGeneration = 0U;
-  uint16_t lastAdcSequence = 0U;
+  uint32_t lastAdcSequence = 0U;
   bool hasLastAdcSequence = false;
 
   void reset()
@@ -404,8 +404,6 @@ struct timed_acquisition_t
     timer.cancel();
     maxIntervalUs = 0U;
     eventReady = false;
-    lastAdcSequence = 0U;
-    hasLastAdcSequence = false;
     ++eventGeneration; // Invalidate callbacks already queued by the hardware.
   }
 
@@ -491,7 +489,7 @@ struct timed_acquisition_t
   bool addFreshSample(uint16_t callbackToken, uint16_t sampleAngle,
                       const adc_sample_cache_t &cache, uint32_t eventTimeUs,
                       uint32_t maxAgeUs, uint16_t multiplier,
-                      uint16_t &pseudoMapAdc, uint16_t &sampleSequence)
+                      uint16_t &pseudoMapAdc, uint32_t &sampleSequence)
   {
     if (callbackToken != eventGeneration) { return false; }
 
