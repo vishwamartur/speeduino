@@ -461,6 +461,54 @@ static void test_timed_acquisition_ignores_callbacks_from_old_generation(void)
   TEST_ASSERT_EQUAL_UINT16(91U, pseudoMapAdc);
 }
 
+static void test_timed_acquisition_requires_fresh_adc_snapshot(void)
+{
+  pseudo_map::timed_acquisition_t timed;
+  pseudo_map::adc_sample_cache_t cache;
+  uint16_t target = UINT16_MAX;
+  uint32_t interval = 0U;
+  uint16_t result = 77U;
+  uint16_t sequence = 0U;
+  uint16_t token = 0U;
+
+  // First TDC event is immediate; the cache timestamp must be close enough
+  // to the event timestamp, not merely valid at some earlier point.
+  TEST_ASSERT_TRUE(cache.publish(200U, 1000U));
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
+                                  65535U, &token));
+  TEST_ASSERT_FALSE(timed.addFreshSample(token, 0U, cache, 1050U, 50U,
+                                         3U, result, sequence));
+  TEST_ASSERT_EQUAL_UINT16(77U, result);
+  TEST_ASSERT_EQUAL_UINT16(1U, sequence);
+
+  // The second sample must also be fresh. A stale cache aborts the pair and
+  // prevents the previous TDC reading from being combined with later data.
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
+                                  65535U, &token));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_TRUE(timed.onTimer(token, interval));
+  TEST_ASSERT_FALSE(timed.addFreshSample(token, 140U, cache, 1200U, 50U,
+                                         3U, result, sequence));
+  TEST_ASSERT_FALSE(timed.acquisition.scheduler.hasPendingSample);
+  TEST_ASSERT_FALSE(timed.eventReady);
+  TEST_ASSERT_EQUAL_UINT16(77U, result);
+
+  // Fresh samples from both crank events produce a complete pseudo-MAP value.
+  TEST_ASSERT_TRUE(cache.publish(200U, 2000U));
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
+                                  65535U, &token));
+  TEST_ASSERT_FALSE(timed.addFreshSample(token, 0U, cache, 2000U, 10U,
+                                         3U, result, sequence));
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
+                                  65535U, &token));
+  TEST_ASSERT_TRUE(timed.onTimer(token, interval));
+  TEST_ASSERT_TRUE(cache.publish(400U, 3000U));
+  TEST_ASSERT_TRUE(timed.addFreshSample(token, 140U, cache, 3000U, 10U,
+                                        3U, result, sequence));
+  TEST_ASSERT_EQUAL_UINT16(600U, result);
+  TEST_ASSERT_EQUAL_UINT16(3U, sequence);
+}
+
 static void test_adc_sample_cache_enforces_freshness_and_wraparound(void)
 {
   pseudo_map::adc_sample_cache_t cache;
@@ -523,7 +571,7 @@ void testPseudoMapCore(void)
     RUN_TEST_P(test_sample_pair_requires_tdc_before_140);
     RUN_TEST_P(test_new_tdc_restarts_incomplete_pair);
     RUN_TEST_P(test_sample_pair_rejects_negative_delta_and_recovers);
-    RUN_TEST_P(test_adc_sample_cache_enforces_freshness_and_wraparound);\n    RUN_TEST_P(test_next_sample_handles_maximum_revolution_time);
+    RUN_TEST_P(test_timed_acquisition_requires_fresh_adc_snapshot);\n    RUN_TEST_P(test_adc_sample_cache_enforces_freshness_and_wraparound);\n    RUN_TEST_P(test_next_sample_handles_maximum_revolution_time);
     RUN_TEST_P(test_narrow_timer_delay_chunking);
     RUN_TEST_P(test_timer_countdown_chunks_and_cancels);
     RUN_TEST_P(test_timed_acquisition_orchestrates_events);
