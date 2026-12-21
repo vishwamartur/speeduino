@@ -477,6 +477,30 @@ struct timed_acquisition_t
   {
     return addSample(eventGeneration, sampleAngle, adc, multiplier, pseudoMapAdc);
   }
+
+  /**
+   * Consume the latest buffered ADC sample only when its acquisition timestamp
+   * is within maxAgeUs of the crank event. The caller must obtain the cache
+   * snapshot under the same critical section used by its ADC publisher.
+   * A stale/missing sample invalidates this event and any partial pair.
+   */
+  bool addFreshSample(uint16_t callbackToken, uint16_t sampleAngle,
+                      const adc_sample_cache_t &cache, uint32_t eventTimeUs,
+                      uint32_t maxAgeUs, uint16_t multiplier,
+                      uint16_t &pseudoMapAdc, uint16_t &sampleSequence)
+  {
+    if (callbackToken != eventGeneration) { return false; }
+
+    uint16_t sampleAdc = 0U;
+    if (!cache.readFresh(eventTimeUs, maxAgeUs, sampleAdc, sampleSequence))
+    {
+      reset();
+      return false;
+    }
+
+    return addSample(callbackToken, sampleAngle, sampleAdc, multiplier,
+                     pseudoMapAdc);
+  }
 };
 
 } // namespace pseudo_map
