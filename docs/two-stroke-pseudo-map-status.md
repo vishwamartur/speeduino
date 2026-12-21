@@ -3,7 +3,7 @@
 **Repository:** [vishwamartur/speeduino](https://github.com/vishwamartur/speeduino)  
 **Branch:** `feature/two-stroke-pseudo-map-core`  
 **Upstream issue:** [speeduino/speeduino#166 — 2S pseudo MAP value ($100)](https://github.com/speeduino/speeduino/issues/166)  
-**Status:** Core logic and partial MAP-pipeline plumbing implemented; hardware acquisition, configuration, and validation are still outstanding.
+**Status:** Core logic, timestamped ADC freshness contract, and partial MAP-pipeline plumbing implemented; hardware acquisition, configuration, and validation are still outstanding.
 
 ## What is implemented
 
@@ -18,7 +18,7 @@ File: `speeduino/src/controllers/sensors/pseudo_map.h`
 - Provides a scheduler that prevents duplicate outstanding sample events.
 - Validates TDC/140° sample order and rejects invalid or incomplete pairs.
 - Calculates `(maximumAdc - minimumAdc) * multiplier`, validates ADC bounds, and saturates to the 10-bit ADC range (0–1023).
-- Includes acquisition reset, timer countdown/chunking for narrow counters, and generation tokens to reject stale timer/ADC callbacks after reset or rescheduling.
+- Includes acquisition reset, timer countdown/chunking for narrow counters, and generation tokens to reject stale timer/ADC callbacks after reset or rescheduling.\n- Adds `adc_sample_cache_t`, a hardware-independent timestamped ADC snapshot contract with 10-bit range validation, sequence numbers, explicit invalidation, wrap-safe age checks, and a configurable maximum sample age. The adapter must still protect multi-field publication/read with its platform critical section.
 
 ### 2. Unit-test source and registration
 
@@ -64,7 +64,7 @@ Documents:
 1. **Crank-angle hardware adapter:** connect the decoder's crank-angle/revolution-time information to a real one-shot scheduling mechanism and the pseudo-MAP scheduler.
 2. **Verified timer ownership:** choose a timer/interrupt for a specific supported MCU/board only after proving it does not conflict with ignition, injection, 1 ms scheduling, HAL tick, DAC, or optional core libraries. TIM6 is only a candidate, not confirmed free.
 3. **Unified ADC ownership:** implement or adapt one persistent ADC service for the configured analog inputs. Do not add a separate ADC2 handle on top of stock STM32duino `analogRead()`; its deinitialization resets the shared ADC domain.
-4. **Timestamped/fresh MAP sample:** provide coherent MAP samples with sequence/freshness metadata or a measured worst-case scan-age bound. A stale DMA-cache value cannot be treated as an exact crank-angle sample.
+4. **Connect timestamped/fresh MAP samples:** the new cache contract is only a software primitive. The board ADC service must publish conversion timestamps and sequence numbers, enforce a measured maximum age at the crank event, and protect the multi-field snapshot with a platform critical section. A stale DMA-cache value cannot be treated as an exact crank-angle sample.
 5. **ISR-to-main-loop handoff:** timer/ADC interrupt handlers should only capture bounded data and signal completion. Pair calculation, MAP calibration/history, and publication must run in a safe context.
 6. **Lifecycle handling:** cancel timers and invalidate in-flight ADC results on sync loss, engine stop, decoder rebuild, invalid revolution timing, ADC failure, and runtime analog-channel reconfiguration.
 
@@ -87,7 +87,7 @@ Documents:
 ## Current verification snapshot
 
 - Fork branch comparison at the time of this status update: **55 commits ahead, 0 behind** `master`.
-- The latest documented branch commit before this status report was `a093e9fd5c6666c82dcb25662de80ddb44169f1d`.
+- Latest implementation commits include `18ddac926574ea554720c4515a00ab7e2a20172b` (ADC freshness contract) and `5fbd4f30ec0459f054ac0fd668007f17a8e256d3` (freshness tests).
 - Unit tests: added and registered; execution not verified.
 - Firmware build: not verified.
 - CI: no successful run has been established for the latest branch commit.
