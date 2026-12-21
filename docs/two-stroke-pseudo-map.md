@@ -312,15 +312,13 @@ ordinary `analogRead()` calls would have conflicting peripheral lifecycle and
 configuration ownership. It must not be added as an independent ADC1 handle
 without coordinating all analog reads.
 
-A dedicated ADC2 path is a potential isolation design worth investigating:
-F407 MAP-capable pins PC0 and PA3 support ADC1/ADC2/ADC3, while the normal
-Arduino core path uses ADC1. A dedicated ADC2 conversion engine could avoid
-reconfiguring ADC1, but this is only a candidate—not an implementation claim.
-Before adopting it, verify the exact F407 ADC2 DMA request/stream/channel,
-NVIC ownership, HAL callback linkage, board pin's ADC2 capability in the
-resolved variant, and whether any existing firmware module uses ADC2/DMA2.
-The engine must be restricted to a supported F407 board mapping and must
-release/reset cleanly on decoder sync loss and board reinitialization.
+A dedicated ADC2 path was initially considered because F407 MAP-capable
+pins PC0 and PA3 support ADC1/ADC2/ADC3 while the normal Arduino core path
+selects ADC1. Inspection of the exact STM32duino 2.12.0 teardown code later
+showed that `HAL_ADC_MspDeInit()` applies a generic ADC peripheral reset, so
+ADC2 cannot be treated as isolated from ordinary ADC1 `analogRead()` calls.
+Do not adopt ADC2 as an independent conversion engine under the stock core;
+see the later "Exact STM32duino 2.12.0 ADC teardown" finding.
 
 The platform constraint uses a compatible range rather than an exact platform
 version. The manifest mapping above identifies the framework package expected
@@ -335,9 +333,13 @@ ST reference manual RM0090, DMA2 request mapping table (Table 44), maps ADC2 req
 
 DMA is not necessarily required for the two isolated MAP conversions. The STM32F4 HAL 2.12.0 ADC driver supports HAL_ADC_Start_IT() and HAL_ADC_IRQHandler(), with conversion completion delivered through HAL_ADC_ConvCpltCallback(). An ADC2 end-of-conversion interrupt could capture one result into a small mailbox and avoid DMA stream allocation. However, the F407 uses a shared ADC interrupt vector for ADC1/2/3, so the project must own and correctly dispatch that vector without replacing an existing handler or breaking another ADC client. The callback must remain bounded and must not call the normal synchronous analogRead() path.
 
-Current implementation decision: prefer investigating one-shot ADC2 interrupt acquisition before adding DMA. It is the smaller resource footprint for two samples per engine cycle. Still not ready to implement: confirm shared ADC IRQ ownership in the linked STM32 core/startup and firmware build, confirm the HAL/MSP initialization behavior for ADC2 and the selected MAP GPIO, and prove that ADC2 does not get reset/deinitialized by the core's ADC1 analog-read MSP path. If any of those checks fail, do not enable the adapter by default.
-
-Reference: ST RM0090, DMA2 request mapping Table 44 (ADC2: Stream 2 or Stream 3, Channel 1), and STM32duino Arduino Core 2.12.0 STM32F4 HAL ADC driver (HAL_ADC_Start_IT, HAL_ADC_IRQHandler, HAL_ADC_ConvCpltCallback).
+Current implementation decision: prefer investigating one-shot ADC2 interrupt acquisition before adding DMA. It is the smaller resource footprint for two samThe initial preference for one-shot ADC2 interrupt acquisition is
+superseded by the later exact-core review: the stock STM32duino ADC MSP
+deinitialization resets the shared ADC peripheral domain. An independent ADC2
+handle is therefore not a safe next step unless the core ADC ownership and
+teardown behavior are deliberately changed. Shared ADC IRQ ownership and
+board-specific pin mapping would still need verification in any redesigned
+persistent ADC service._ADC_Start_IT, HAL_ADC_IRQHandler, HAL_ADC_ConvCpltCallback).
 
 ### TIM6 ownership caveat from STM32 HAL time-base templates
 
