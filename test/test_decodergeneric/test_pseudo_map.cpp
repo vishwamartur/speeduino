@@ -368,6 +368,35 @@ static void test_timed_acquisition_orchestrates_events(void)
   TEST_ASSERT_FALSE(timed.timer.active);
 }
 
+static void test_timed_acquisition_long_delay_uses_timer_chunks(void)
+{
+  pseudo_map::timed_acquisition_t timed;
+  uint16_t target = UINT16_MAX;
+  uint32_t interval = 0U;
+  uint16_t pseudoMapAdc = 9U;
+
+  // Complete the immediate TDC sample first.
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 360000U, 0, 65535U));
+  TEST_ASSERT_EQUAL_UINT16(0U, target);
+  TEST_ASSERT_EQUAL_UINT32(0U, interval);
+  TEST_ASSERT_FALSE(timed.addSample(0U, 200U, 3U, pseudoMapAdc));
+
+  // 140 degrees at this speed is 140000 us, requiring three timer arms.
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 360000U, 0, 65535U));
+  TEST_ASSERT_EQUAL_UINT16(140U, target);
+  TEST_ASSERT_EQUAL_UINT32(65535U, interval);
+  TEST_ASSERT_FALSE(timed.onTimer(interval));
+  TEST_ASSERT_EQUAL_UINT32(65535U, interval);
+  TEST_ASSERT_FALSE(timed.onTimer(interval));
+  TEST_ASSERT_EQUAL_UINT32(8930U, interval);
+  TEST_ASSERT_FALSE(timed.onTimer(interval));
+  TEST_ASSERT_TRUE(timed.onTimer(interval));
+
+  TEST_ASSERT_TRUE(timed.addSample(140U, 400U, 3U, pseudoMapAdc));
+  TEST_ASSERT_EQUAL_UINT16(600U, pseudoMapAdc);
+  TEST_ASSERT_FALSE(timed.timer.active);
+}
+
 static void test_next_sample_handles_maximum_revolution_time(void)
 {
   uint16_t target = UINT16_MAX;
@@ -395,6 +424,7 @@ void testPseudoMapCore(void)
     RUN_TEST_P(test_narrow_timer_delay_chunking);
     RUN_TEST_P(test_timer_countdown_chunks_and_cancels);
     RUN_TEST_P(test_timed_acquisition_orchestrates_events);
+    RUN_TEST_P(test_timed_acquisition_long_delay_uses_timer_chunks);
     RUN_TEST_P(test_interrupted_pair_is_discarded);
   }
 }
