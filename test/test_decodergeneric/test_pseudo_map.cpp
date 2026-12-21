@@ -469,7 +469,7 @@ static void test_timed_acquisition_requires_fresh_adc_snapshot(void)
   uint32_t interval = 0U;
   uint16_t result = 77U;
   uint32_t sequence = 0U;
-  uint16_t token = 0U;
+  uint32_t token = 0U;
 
   // First TDC event is immediate; the cache timestamp must be close enough
   // to the event timestamp, not merely valid at some earlier point.
