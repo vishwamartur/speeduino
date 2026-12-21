@@ -18,7 +18,7 @@ File: `speeduino/src/controllers/sensors/pseudo_map.h`
 - Provides a scheduler that prevents duplicate outstanding sample events.
 - Validates TDC/140° sample order and rejects invalid or incomplete pairs.
 - Calculates `(maximumAdc - minimumAdc) * multiplier`, validates ADC bounds, and saturates to the 10-bit ADC range (0–1023).
-- Includes acquisition reset, timer countdown/chunking for narrow counters, and generation tokens to reject stale timer/ADC callbacks after reset or rescheduling.
+- Includes acquisition reset, timer countdown/chunking for narrow counters, and 32-bit generation tokens to reject stale timer/ADC callbacks after reset or rescheduling.
 - Adds `adc_sample_cache_t`, a hardware-independent timestamped ADC snapshot contract with 10-bit range validation, 32-bit sequence numbers, explicit invalidation, wrap-safe age checks, and a configurable maximum sample age. The adapter must still protect multi-field publication/read with its platform critical section.
 - Adds `timed_acquisition_t::addFreshSample()`: a crank-event sample is accepted only if the cached ADC conversion timestamp is within the configured age limit. Missing/stale samples cancel the event and discard any partial TDC/140-degree pair.
 
@@ -89,8 +89,8 @@ Documents:
 
 ## Current verification snapshot
 
-- Fork branch comparison before this status refresh: **67 commits ahead, 0 behind** `master`.
-- Latest implementation commits include `1454b839773638ae243261e10b740c4c8e2c89d0` (32-bit sequence IDs and sequence reuse rejection) and `31ffad5ed00f0d25e420d621dcc4e6bdc13cafd6` (freshness and conversion-reuse tests).
+- Fork branch comparison before this status refresh: **70 commits ahead, 0 behind** `master`.
+- Latest implementation commits include `4dd7d5942a822a38bd5cc432ebc9b1cbdb129f7f` (32-bit callback generations) and `7465e6d2915f6a5b8bf9c4e5a1125a06c6194f5f` (updated token and freshness tests).
 - Unit tests: added and registered; execution not verified.
 - Firmware build: not verified.
 - CI: no successful run has been established for the latest branch commit.
