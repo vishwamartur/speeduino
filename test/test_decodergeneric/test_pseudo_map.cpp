@@ -397,6 +397,37 @@ static void test_timed_acquisition_long_delay_uses_timer_chunks(void)
   TEST_ASSERT_FALSE(timed.timer.active);
 }
 
+static void test_timed_acquisition_rejects_early_and_stale_samples(void)
+{
+  pseudo_map::timed_acquisition_t timed;
+  uint16_t target = UINT16_MAX;
+  uint32_t interval = 0U;
+  uint16_t pseudoMapAdc = 77U;
+
+  // Schedule TDC immediately, then accept exactly one conversion.
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0, 65535U));
+  TEST_ASSERT_TRUE(timed.eventReady);
+  TEST_ASSERT_FALSE(timed.addSample(0U, 200U, 3U, pseudoMapAdc));
+  TEST_ASSERT_FALSE(timed.eventReady);
+
+  // A callback arriving before its 140-degree timer expires is stale.
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0, 65535U));
+  TEST_ASSERT_TRUE(timed.timer.active);
+  TEST_ASSERT_FALSE(timed.addSample(140U, 400U, 3U, pseudoMapAdc));
+  TEST_ASSERT_FALSE(timed.timer.active);
+  TEST_ASSERT_FALSE(timed.acquisition.scheduler.hasPendingSample);
+
+  // Start a fresh pair and reject an out-of-range ADC callback.
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0, 65535U));
+  TEST_ASSERT_TRUE(timed.addSample(0U, 200U, 3U, pseudoMapAdc) == false);
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0, 65535U));
+  TEST_ASSERT_TRUE(timed.onTimer(interval));
+  TEST_ASSERT_FALSE(timed.addSample(140U, 1024U, 3U, pseudoMapAdc));
+  TEST_ASSERT_FALSE(timed.eventReady);
+  TEST_ASSERT_FALSE(timed.acquisition.scheduler.hasPendingSample);
+  TEST_ASSERT_EQUAL_UINT16(77U, pseudoMapAdc);
+}
+
 static void test_next_sample_handles_maximum_revolution_time(void)
 {
   uint16_t target = UINT16_MAX;
@@ -425,6 +456,7 @@ void testPseudoMapCore(void)
     RUN_TEST_P(test_timer_countdown_chunks_and_cancels);
     RUN_TEST_P(test_timed_acquisition_orchestrates_events);
     RUN_TEST_P(test_timed_acquisition_long_delay_uses_timer_chunks);
+    RUN_TEST_P(test_timed_acquisition_rejects_early_and_stale_samples);
     RUN_TEST_P(test_interrupted_pair_is_discarded);
   }
 }
