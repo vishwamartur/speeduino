@@ -108,3 +108,12 @@ Documents:
 6. Bench-validate phase error and sensor behavior, then document hardware test results and request review.
 
 This status file deliberately distinguishes implemented software scaffolding from the still-missing hardware path. The bounty request is not complete until the remaining acquisition, configuration, build/test, and validation work is finished.
+
+
+### Latest timer-ownership investigation
+
+- Audited the active STM32 board adapter initialization: TIM1 is assigned to idle/auxiliary outputs, TIM2 to ignition, TIM3 to injection, TIM4 to the F103 1 ms service or extra ignition, TIM5 to extra injection, and TIM11/TIM7 to the non-F103 1 ms service.
+- TIM6 has no current HardwareTimer object in this adapter, but this is only a candidate finding; it does not establish that the MCU IRQ, DAC trigger, core timer index, or another library leaves TIM6 available.
+- Inspected STM32duino HardwareTimer source: setup() registers the instance in the core global timer-object table and configures timer/NVIC ownership; resume() enables the update interrupt for an update callback. Any adapter must follow that ownership model and validate update-only operation on the exact MCU.
+- platformio.ini constrains the STM32 platform to ^19.5.0 but does not pin the resolved framework package. Exact build provenance still needs to be captured from a real PlatformIO build.
+- No TIM6 code was added because the exact F407/F429 IRQ/index/DAC checks are not yet proven. The hardware adapter remains blocked rather than risking a collision with ignition, injection, or the 1 ms scheduler.
