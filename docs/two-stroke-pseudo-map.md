@@ -534,3 +534,23 @@ acquisition timestamps, and (d) marks the service unavailable during
 reconfiguration or failure. Only then can the existing pseudo-MAP freshness
 contract be connected to the MAP channel. This is a source-level review; no
 hardware behavior or timing performance is claimed.
+
+
+### STM32 timer ownership review (Speeduino board adapter)
+
+The current STM32 board adapter declares and initializes these timer objects:
+
+- TIM1: idle control on channel 4; fan, boost, and VVT on channels 1–3.
+- TIM2: ignition scheduling channels.
+- TIM3: injection scheduling channels.
+- TIM4: the 1 ms service on F103; otherwise used for additional ignition channels.
+- TIM5: additional injection channels when configured.
+- TIM11 (or TIM7 fallback): the 1 ms service on non-F103 STM32 targets.
+
+The board adapter does not currently declare a TIM6 HardwareTimer object. This makes TIM6 a candidate for investigation on a specifically supported F4 MCU, not proof that it is free or safe. The audit must still account for the exact MCU's timer IRQ mapping, HAL/core ownership, DAC trigger use, any linked library, and startup/deinit lifecycle.
+
+The STM32duino HardwareTimer implementation was inspected at the source revision used for the core review. HardwareTimer::setup() registers the object in the core's global HardwareTimer_Handle[] table, enables the timer clock, configures the update and capture/compare NVIC IRQs, and initializes the HAL timer handle. resume() enables the update interrupt when an update callback is registered. Therefore, an adapter must use the core's ownership model consistently; directly enabling a competing TIM6 IRQ or independently manipulating the same timer registers would risk conflicting with the core. The wrapper's Arduino channel API covers channels 1–4; an update-only basic-timer design would need to be explicitly checked against the exact target's timer index and IRQ definitions.
+
+The current platformio.ini uses platformio/ststm32@^19.5.0 for the STM32 environments but does not pin an exact framework package revision in the project file. A reproducible timer-adapter build therefore needs the resolved PlatformIO package/framework versions recorded from an actual build, not inferred from the version constraint.
+
+**Decision:** no TIM6 adapter is added yet. The next implementation gate is a target-specific audit for the selected MCU (initially the Black F407VE environment): verify TIM6 exists in the selected device headers, its update IRQ and vector are not claimed by another component, DAC is not configured to depend on its trigger, the core's TIMER_NUM/index mapping includes it, and an update-only HardwareTimer instance can be initialized and stopped without changing existing timer behavior. F429 support must be audited separately; no shared F4-family assumption is sufficient.
