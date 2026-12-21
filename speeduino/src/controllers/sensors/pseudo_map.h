@@ -221,6 +221,62 @@ struct timer_countdown_t
   }
 };
 
+/**
+ * Single-writer ADC sample snapshot for a board-level ADC/DMA adapter.
+ *
+ * publish() must be called only after a complete conversion value and its
+ * acquisition timestamp are available. readFresh() rejects invalid ADC data
+ * and samples older than maxAgeUs. Unsigned subtraction intentionally handles
+ * micros()/32-bit timer wrap, provided maxAgeUs is less than 2^31 microseconds.
+ *
+ * This is a plain-data handoff: callers sharing it between an ISR/DMA callback
+ * and main loop must protect the copy/update with the platform's critical
+ * section or use an equivalent atomic snapshot. It does not make multi-field
+ * access atomic by itself.
+ */
+struct adc_sample_cache_t
+{
+  uint16_t adc = 0U;
+  uint32_t timestampUs = 0U;
+  uint16_t sequence = 0U;
+  bool valid = false;
+
+  void invalidate()
+  {
+    valid = false;
+  }
+
+  bool publish(uint16_t sampleAdc, uint32_t sampleTimestampUs)
+  {
+    if (sampleAdc > ADC_MAX)
+    {
+      invalidate();
+      return false;
+    }
+
+    adc = sampleAdc;
+    timestampUs = sampleTimestampUs;
+    ++sequence;
+    valid = true;
+    return true;
+  }
+
+  bool readFresh(uint32_t nowUs, uint32_t maxAgeUs,
+                 uint16_t &sampleAdc, uint16_t &sampleSequence) const
+  {
+    // Signed-range restriction makes wrap-safe unsigned age comparisons
+    // unambiguous for ordinary monotonic 32-bit microsecond clocks.
+    if (!valid || maxAgeUs >= 0x80000000UL) { return false; }
+
+    const uint32_t ageUs = nowUs - timestampUs;
+    if (ageUs > maxAgeUs) { return false; }
+
+    sampleAdc = adc;
+    sampleSequence = sequence;
+    return true;
+  }
+};
+
 /** Apply the issue's multiplier to a raw 10-bit ADC delta, saturating at ADC_MAX. */
 static inline uint16_t calculateAdc(uint16_t minimumAdc, uint16_t maximumAdc,
                                     uint16_t multiplier)
