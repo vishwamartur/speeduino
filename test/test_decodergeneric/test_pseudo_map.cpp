@@ -386,6 +386,8 @@ static void test_timed_acquisition_long_delay_uses_timer_chunks(void)
   TEST_ASSERT_EQUAL_UINT16(140U, target);
   TEST_ASSERT_EQUAL_UINT32(65535U, interval);
   TEST_ASSERT_FALSE(timed.onTimer(interval));
+  TEST_ASSERT_EQUAL_UINT32(65535U, interval);
+  TEST_ASSERT_FALSE(timed.onTimer(interval));
   TEST_ASSERT_EQUAL_UINT32(8930U, interval);
   TEST_ASSERT_TRUE(timed.onTimer(interval));
   TEST_ASSERT_FALSE(timed.onTimer(interval));
