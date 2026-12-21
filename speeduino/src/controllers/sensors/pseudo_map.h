@@ -395,6 +395,8 @@ struct timed_acquisition_t
   uint32_t maxIntervalUs = 0U;
   bool eventReady = false;
   uint16_t eventGeneration = 0U;
+  uint16_t lastAdcSequence = 0U;
+  bool hasLastAdcSequence = false;
 
   void reset()
   {
@@ -402,6 +404,8 @@ struct timed_acquisition_t
     timer.cancel();
     maxIntervalUs = 0U;
     eventReady = false;
+    lastAdcSequence = 0U;
+    hasLastAdcSequence = false;
     ++eventGeneration; // Invalidate callbacks already queued by the hardware.
   }
 
@@ -492,14 +496,25 @@ struct timed_acquisition_t
     if (callbackToken != eventGeneration) { return false; }
 
     uint16_t sampleAdc = 0U;
-    if (!cache.readFresh(eventTimeUs, maxAgeUs, sampleAdc, sampleSequence))
+    if (!cache.readFresh(eventTimeUs, maxAgeUs, sampleAdc, sampleSequence)
+        || (hasLastAdcSequence && sampleSequence == lastAdcSequence))
     {
       reset();
       return false;
     }
 
-    return addSample(callbackToken, sampleAngle, sampleAdc, multiplier,
-                     pseudoMapAdc);
+    const bool completed = addSample(callbackToken, sampleAngle, sampleAdc,
+                                      multiplier, pseudoMapAdc);
+    // addSample() returns false for a valid first (TDC) sample as well as for
+    // rejected events. Record the sequence only while the scheduler accepted
+    // the event; a rejected event resets the scheduler and must not be cached.
+    if (acquisition.scheduler.hasPendingSample
+        || acquisition.scheduler.lastSampleAngle == sampleAngle)
+    {
+      lastAdcSequence = sampleSequence;
+      hasLastAdcSequence = true;
+    }
+    return completed;
   }
 };
 
