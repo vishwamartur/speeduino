@@ -428,6 +428,39 @@ static void test_timed_acquisition_rejects_early_and_stale_samples(void)
   TEST_ASSERT_EQUAL_UINT16(77U, pseudoMapAdc);
 }
 
+static void test_timed_acquisition_ignores_callbacks_from_old_generation(void)
+{
+  pseudo_map::timed_acquisition_t timed;
+  uint16_t target = UINT16_MAX;
+  uint32_t interval = 0U;
+  uint16_t pseudoMapAdc = 91U;
+  uint16_t oldToken = 0U;
+  uint16_t currentToken = 0U;
+
+  // Capture the callback token for a TDC event and consume it.
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
+                                  65535U, &oldToken));
+  TEST_ASSERT_FALSE(timed.addSample(oldToken, 0U, 200U, 3U, pseudoMapAdc));
+
+  // Arm the 140-degree event, then simulate a stop/restart before its IRQ.
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
+                                  65535U, &oldToken));
+  TEST_ASSERT_TRUE(timed.timer.active);
+  timed.reset();
+  TEST_ASSERT_TRUE(timed.schedule(target, interval, 0, 36000U, 0,
+                                  65535U, &currentToken));
+  TEST_ASSERT_TRUE(timed.eventReady);
+
+  // The old timer and ADC callbacks must not expire or reset the new event.
+  TEST_ASSERT_FALSE(timed.onTimer(oldToken, interval));
+  TEST_ASSERT_TRUE(timed.eventReady);
+  TEST_ASSERT_FALSE(timed.addSample(oldToken, 0U, 300U, 3U, pseudoMapAdc));
+  TEST_ASSERT_TRUE(timed.eventReady);
+  TEST_ASSERT_FALSE(timed.addSample(currentToken, 0U, 200U, 3U, pseudoMapAdc));
+  TEST_ASSERT_FALSE(timed.eventReady);
+  TEST_ASSERT_EQUAL_UINT16(91U, pseudoMapAdc);
+}
+
 static void test_next_sample_handles_maximum_revolution_time(void)
 {
   uint16_t target = UINT16_MAX;
@@ -457,6 +490,7 @@ void testPseudoMapCore(void)
     RUN_TEST_P(test_timed_acquisition_orchestrates_events);
     RUN_TEST_P(test_timed_acquisition_long_delay_uses_timer_chunks);
     RUN_TEST_P(test_timed_acquisition_rejects_early_and_stale_samples);
+    RUN_TEST_P(test_timed_acquisition_ignores_callbacks_from_old_generation);
     RUN_TEST_P(test_interrupted_pair_is_discarded);
   }
 }
