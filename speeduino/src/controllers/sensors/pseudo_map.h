@@ -337,12 +337,14 @@ struct timed_acquisition_t
   acquisition_t acquisition;
   timer_countdown_t timer;
   uint32_t maxIntervalUs = 0U;
+  bool eventReady = false;
 
   void reset()
   {
     acquisition.reset();
     timer.cancel();
     maxIntervalUs = 0U;
+    eventReady = false;
   }
 
   bool schedule(uint16_t &targetAngle, uint32_t &intervalUs,
@@ -350,6 +352,7 @@ struct timed_acquisition_t
                 int16_t triggerAngle, uint32_t timerMaxIntervalUs)
   {
     uint32_t delayUs = 0U;
+    eventReady = false;
     if (timerMaxIntervalUs == 0U
         || !acquisition.next(targetAngle, delayUs, crankAngle,
                              revolutionTimeUs, triggerAngle))
@@ -363,28 +366,42 @@ struct timed_acquisition_t
     {
       timer.cancel();
       intervalUs = 0U;
+      eventReady = true;
       return true;
     }
 
-    return timer.start(delayUs, maxIntervalUs, intervalUs);
+    if (!timer.start(delayUs, maxIntervalUs, intervalUs))
+    {
+      reset();
+      return false;
+    }
+    return true;
   }
 
   bool onTimer(uint32_t &nextIntervalUs)
   {
-    return timer.advance(maxIntervalUs, nextIntervalUs);
+    if (eventReady) { return false; }
+    eventReady = timer.advance(maxIntervalUs, nextIntervalUs);
+    return eventReady;
   }
 
   bool addSample(uint16_t sampleAngle, uint16_t adc, uint16_t multiplier,
                  uint16_t &pseudoMapAdc)
   {
-    if (!acquisition.addSample(sampleAngle, adc, multiplier, pseudoMapAdc))
+    // A conversion may only be accepted for the event that has actually
+    // elapsed. Reject early, duplicate, stale or malformed callbacks and
+    // cancel the timer so an old event cannot contaminate the next pair.
+    if (!eventReady || adc > ADC_MAX
+        || !acquisition.scheduler.hasPendingSample
+        || acquisition.scheduler.pendingSampleAngle != sampleAngle)
     {
-      // A false result is normal for the first (TDC) sample. Keep the timer
-      // wrapper alive; acquisition owns pair validity and event sequencing.
+      reset();
       return false;
     }
+
+    eventReady = false;
     timer.cancel();
-    return true;
+    return acquisition.addSample(sampleAngle, adc, multiplier, pseudoMapAdc);
   }
 };
 
