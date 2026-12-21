@@ -394,7 +394,7 @@ struct timed_acquisition_t
   timer_countdown_t timer;
   uint32_t maxIntervalUs = 0U;
   bool eventReady = false;
-  uint16_t eventGeneration = 0U;
+  uint32_t eventGeneration = 0U;
   uint32_t lastAdcSequence = 0U;
   bool hasLastAdcSequence = false;
 
@@ -410,7 +410,7 @@ struct timed_acquisition_t
   bool schedule(uint16_t &targetAngle, uint32_t &intervalUs,
                 int16_t crankAngle, uint32_t revolutionTimeUs,
                 int16_t triggerAngle, uint32_t timerMaxIntervalUs,
-                uint16_t *callbackToken = nullptr)
+                uint32_t *callbackToken = nullptr)
   {
     uint32_t delayUs = 0U;
     eventReady = false;
@@ -443,7 +443,7 @@ struct timed_acquisition_t
 
   // Hardware adapters capture the token when arming a timer. A delayed IRQ
   // from an earlier arm must not expire a newer event.
-  bool onTimer(uint16_t callbackToken, uint32_t &nextIntervalUs)
+  bool onTimer(uint32_t callbackToken, uint32_t &nextIntervalUs)
   {
     if (callbackToken != eventGeneration || eventReady) { return false; }
     eventReady = timer.advance(maxIntervalUs, nextIntervalUs);
@@ -455,7 +455,7 @@ struct timed_acquisition_t
     return onTimer(eventGeneration, nextIntervalUs);
   }
 
-  bool addSample(uint16_t callbackToken, uint16_t sampleAngle, uint16_t adc,
+  bool addSample(uint32_t callbackToken, uint16_t sampleAngle, uint16_t adc,
                  uint16_t multiplier, uint16_t &pseudoMapAdc)
   {
     // Ignore callbacks from an event invalidated by reset or rescheduling.
@@ -486,7 +486,7 @@ struct timed_acquisition_t
    * snapshot under the same critical section used by its ADC publisher.
    * A stale/missing sample invalidates this event and any partial pair.
    */
-  bool addFreshSample(uint16_t callbackToken, uint16_t sampleAngle,
+  bool addFreshSample(uint32_t callbackToken, uint16_t sampleAngle,
                       const adc_sample_cache_t &cache, uint32_t eventTimeUs,
                       uint32_t maxAgeUs, uint16_t multiplier,
                       uint16_t &pseudoMapAdc, uint32_t &sampleSequence)
