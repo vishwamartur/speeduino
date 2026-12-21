@@ -122,3 +122,11 @@ This status file deliberately distinguishes implemented software scaffolding fro
 ### TIM6 IRQ-dispatcher finding
 
 A deeper STM32duino source audit found that HardwareTimer's index and clock helpers recognize TIM6, but the inspected HardwareTimer.cpp does not provide a TIM6_DAC_IRQHandler/TIM6_IRQHandler dispatcher that forwards the shared vector to the registered timer handle. The F4 timer-name mapping is not itself an interrupt handler. The HAL timebase template has a TIM6_DAC_IRQHandler for its own timebase handle, but that does not establish that the ordinary Arduino build links it for a user HardwareTimer. A custom handler would own the shared TIM6/DAC vector and must preserve DAC servicing. Therefore TIM6 is not approved through the generic HardwareTimer API; a final target link/map audit or a different timing resource is required before any implementation.
+
+
+### TIM9 alternative timer audit
+
+- TIM9 has a real dispatcher in STM32duino `HardwareTimer.cpp`; on F4 its IRQ is aliased to the shared `TIM1_BRK_TIM9` vector and dispatches to `HardwareTimer_Handle[TIMER9_INDEX]`.
+- Speeduino currently does not instantiate TIM9. TIM1 uses output-compare channels for idle/auxiliaries, but the inspected board adapter does not configure its break interrupt. Shared-vector ownership still needs a final link/build check.
+- TIM9 is a 16-bit timer on F407/F429, compatible with software countdown chunking at 65535 ticks. This makes it the preferred timer candidate over TIM6.
+- No adapter was added in this review; F407 is the proposed first compile-time target. F429 and F401/F411 require separate checks before support.
