@@ -301,6 +301,44 @@ static void test_narrow_timer_delay_chunking(void)
   TEST_ASSERT_EQUAL_UINT32(222U, remaining);
 }
 
+static void test_timer_countdown_chunks_and_cancels(void)
+{
+  pseudo_map::timer_countdown_t timer;
+  uint32_t interval = 0U;
+
+  TEST_ASSERT_TRUE(timer.start(150000U, 65535U, interval));
+  TEST_ASSERT_TRUE(timer.active);
+  TEST_ASSERT_EQUAL_UINT32(65535U, interval);
+  TEST_ASSERT_EQUAL_UINT32(84465U, timer.remainingUs);
+
+  TEST_ASSERT_FALSE(timer.advance(65535U, interval));
+  TEST_ASSERT_EQUAL_UINT32(65535U, interval);
+  TEST_ASSERT_EQUAL_UINT32(18930U, timer.remainingUs);
+
+  TEST_ASSERT_FALSE(timer.advance(65535U, interval));
+  TEST_ASSERT_EQUAL_UINT32(18930U, interval);
+  TEST_ASSERT_EQUAL_UINT32(0U, timer.remainingUs);
+  TEST_ASSERT_TRUE(timer.active);
+
+  TEST_ASSERT_TRUE(timer.advance(65535U, interval));
+  TEST_ASSERT_FALSE(timer.active);
+  TEST_ASSERT_FALSE(timer.advance(65535U, interval));
+
+  TEST_ASSERT_TRUE(timer.start(UINT32_MAX, 65535U, interval));
+  TEST_ASSERT_EQUAL_UINT32(65535U, interval);
+  timer.cancel();
+  TEST_ASSERT_FALSE(timer.active);
+  TEST_ASSERT_EQUAL_UINT32(0U, timer.remainingUs);
+  TEST_ASSERT_FALSE(timer.advance(65535U, interval));
+
+  // Invalid starts cancel stale countdown state.
+  TEST_ASSERT_TRUE(timer.start(100U, 50U, interval));
+  TEST_ASSERT_FALSE(timer.start(0U, 50U, interval));
+  TEST_ASSERT_FALSE(timer.active);
+  TEST_ASSERT_FALSE(timer.start(100U, 0U, interval));
+  TEST_ASSERT_FALSE(timer.active);
+}
+
 static void test_next_sample_handles_maximum_revolution_time(void)
 {
   uint16_t target = UINT16_MAX;
@@ -326,6 +364,7 @@ void testPseudoMapCore(void)
     RUN_TEST_P(test_sample_pair_rejects_negative_delta_and_recovers);
     RUN_TEST_P(test_next_sample_handles_maximum_revolution_time);
     RUN_TEST_P(test_narrow_timer_delay_chunking);
+    RUN_TEST_P(test_timer_countdown_chunks_and_cancels);
     RUN_TEST_P(test_interrupted_pair_is_discarded);
   }
 }
