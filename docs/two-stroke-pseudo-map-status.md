@@ -18,7 +18,7 @@ File: `speeduino/src/controllers/sensors/pseudo_map.h`
 - Provides a scheduler that prevents duplicate outstanding sample events.
 - Validates TDC/140° sample order and rejects invalid or incomplete pairs.
 - Calculates `(maximumAdc - minimumAdc) * multiplier`, validates ADC bounds, and saturates to the 10-bit ADC range (0–1023).
-- Includes acquisition reset, timer countdown/chunking for narrow counters, and generation tokens to reject stale timer/ADC callbacks after reset or rescheduling.\n- Adds `adc_sample_cache_t`, a hardware-independent timestamped ADC snapshot contract with 10-bit range validation, sequence numbers, explicit invalidation, wrap-safe age checks, and a configurable maximum sample age. The adapter must still protect multi-field publication/read with its platform critical section.
+- Includes acquisition reset, timer countdown/chunking for narrow counters, and generation tokens to reject stale timer/ADC callbacks after reset or rescheduling.\n- Adds `adc_sample_cache_t`, a hardware-independent timestamped ADC snapshot contract with 10-bit range validation, sequence numbers, explicit invalidation, wrap-safe age checks, and a configurable maximum sample age. The adapter must still protect multi-field publication/read with its platform critical section.\n- Adds `timed_acquisition_t::addFreshSample()`: a crank-event sample is accepted only if the cached ADC conversion timestamp is within the configured age limit. Missing/stale samples cancel the event and discard any partial TDC/140-degree pair.
 
 ### 2. Unit-test source and registration
 
