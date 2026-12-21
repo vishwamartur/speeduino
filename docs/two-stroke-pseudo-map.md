@@ -368,3 +368,48 @@ References:
 
 The timer and ADC ownership questions remain an integration gate; no TIM6 or
 ADC2 resource is reserved by the current branch.
+
+### Exact STM32duino 2.12.0 ADC teardown: separate ADC2 is not isolated
+
+The pinned framework release can now be inspected directly at the upstream
+`2.12.0` tag (commit `8c31e50`). In
+`libraries/SrcWrapper/src/stm32/analog.cpp`, `adc_read_value()` creates a
+local `ADC_HandleTypeDef`, resolves the selected pin's ADC instance through
+`pinmap_peripheral(pin, PinMap_ADC)`, initializes it, starts a conversion,
+waits in `HAL_ADC_PollForConversion()`, reads the result, stops the ADC, and
+calls `HAL_ADC_DeInit()`. The ordinary F407 MAP path therefore remains a
+blocking, short-lived HAL ADC session; it is not an asynchronous ADC service.
+
+More importantly, the same file's `HAL_ADC_MspDeInit()` unconditionally calls
+the generic `__HAL_RCC_ADC_FORCE_RESET()` / release-reset sequence before its
+per-instance cleanup. On STM32F4 this generic ADC reset affects the shared ADC
+peripheral domain, so a separate long-lived ADC2 handle cannot be assumed to
+survive ordinary `analogRead()` calls using ADC1. The per-instance ADC2 clock
+does not make the complete teardown independent. This closes the earlier
+"dedicated ADC2" idea as a safe drop-in workaround under the stock core.
+
+A future asynchronous driver must therefore coordinate ownership of the ADC
+domain, not merely choose ADC2 or another ADC instance. Viable designs need a
+deliberate core-level change that prevents ordinary analog reads from resetting
+the active conversion engine, or a unified persistent ADC service that
+multiplexes all analog channels and delivers MAP samples at the requested
+crank phase. Do not add an independent ADC2 HAL handle on top of the stock
+`analogRead()` implementation.
+
+The exact release is confirmed by the PlatformIO 19.5.0 manifest, which
+requires `framework-arduinoststm32 ~4.21200.0`, and the upstream
+STM32duino 2.12.0 release notes. The HAL ADC driver documents the required
+MSP/IRQ ownership for interrupt-driven conversions.
+
+References:
+- STM32duino Arduino Core 2.12.0 `analog.cpp`:
+  https://github.com/stm32duino/Arduino_Core_STM32/blob/2.12.0/libraries/SrcWrapper/src/stm32/analog.cpp
+- STM32duino Arduino Core 2.12.0 release:
+  https://github.com/stm32duino/Arduino_Core_STM32/releases/tag/2.12.0
+- STM32F4 HAL ADC driver in the same release:
+  https://github.com/stm32duino/Arduino_Core_STM32/blob/2.12.0/system/Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_adc.c
+
+Implementation consequence: stop treating ADC2 interrupt acquisition as the
+next adapter step. First design and validate a single ADC ownership model
+compatible with every analog input and the normal Speeduino MAP/EMAP polling
+path. Until then, keep pseudo-MAP hardware acquisition disabled.
